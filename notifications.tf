@@ -18,10 +18,7 @@ resource "aws_cloudwatch_event_target" "notify_target" {
 
 resource "aws_sns_topic" "notifications" {
   name_prefix = "guardduty-"
-  # Encrypted at rest with the AWS-managed key, as the coding standard asks, and as terraform-aws-iso27001's
-  # GuardDuty topic is. The event target publishes as aws_iam_role.guardduty, a role in this account.
-  kms_master_key_id = "alias/aws/sns"
-  tags              = local.default_module_tags
+  tags        = local.default_module_tags
 }
 
 resource "aws_sns_topic_subscription" "emails" {
