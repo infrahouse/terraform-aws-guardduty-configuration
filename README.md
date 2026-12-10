@@ -24,6 +24,71 @@ module "guard_duty" {
   notifications_email = "dev@infrahouse.com"
 }
 ```
+
+## Testing
+
+The test is manual: `make test`, which CI runs, does nothing. The module creates a GuardDuty detector, and an account
+can have only one per region. InfraHouse's CI test account is in an AWS Organization whose GuardDuty administrator
+already owns a detector in every region the account may use, so the test can't run there.
+
+CI still runs `make lint` and the Checkov scan on every pull request. Run the test yourself before a release, and
+after any change to a `.tf` file.
+
+### Where to run it
+
+In an AWS account and region with no GuardDuty detector. Don't use an account whose GuardDuty an organization
+administrator manages: the apply fails with "a detector already exists for the current account". The test destroys
+the detector at the end, so GuardDuty stops in that region until something enables it again. Use an account where
+that's acceptable.
+
+Run every command below with the same credentials and region, so that `make` and the `aws` commands act in the same
+account. The simplest way is an AWS CLI profile for a role there that may manage GuardDuty, EventBridge, SNS and IAM,
+with `TEST_ROLE=` (empty), so the test uses that profile too:
+
+```bash
+export AWS_PROFILE=guardduty-tester
+aws guardduty list-detectors --region us-east-2 --query DetectorIds --output text
+```
+
+The second command must print nothing. If you pass `TEST_ROLE=<role ARN>` instead, the test assumes that role from
+your current credentials: then run the `aws` commands as that role as well, or they check another account.
+
+### Run it
+
+```bash
+make bootstrap
+make test-clean TEST_REGION=us-east-2 TEST_ROLE=
+```
+
+The test applies `test_data/` with AWS provider 5 and then 6, and destroys everything after each.
+
+### Check that a finding reaches the email
+
+The test only applies and destroys. To check the notification path end to end, keep the resources, use an address you
+can read, and send a sample finding, with the same `AWS_PROFILE` as above:
+
+```bash
+export TF_VAR_notifications_email=you@example.com
+make test-keep TEST_REGION=us-east-2 TEST_ROLE=
+```
+
+1. Confirm the subscription: SNS sends "AWS Notification - Subscription Confirmation" to that address.
+2. Send a sample finding:
+   ```bash
+   DETECTOR_ID=$(aws guardduty list-detectors --region us-east-2 --query 'DetectorIds[0]' --output text)
+   aws guardduty create-sample-findings --region us-east-2 --detector-id "$DETECTOR_ID" \
+     --finding-types Recon:EC2/PortProbeUnprotectedPort
+   ```
+3. The finding arrives by email within a few minutes. If it doesn't, the `GuardDutyFindings` rule's
+   `FailedInvocations` metric (namespace `AWS/Events`) shows whether EventBridge couldn't publish to the topic.
+4. Destroy, with the same `TF_VAR_notifications_email` still set:
+   ```bash
+   cd test_data/guardduty-configuration
+   terraform destroy -var-file=terraform.tfvars
+   ```
+
+<!-- BEGIN_TF_DOCS -->
+
 ## Requirements
 
 | Name | Version |
@@ -68,3 +133,4 @@ No modules.
 ## Outputs
 
 No outputs.
+<!-- END_TF_DOCS -->

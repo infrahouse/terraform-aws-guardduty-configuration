@@ -1,0 +1,28 @@
+# Checkov configuration: the managed Checkov Scan workflow (github-control's checkov.yml) runs
+# `checkov -d . --config-file .checkov.yml`, which fails without this file.
+
+framework:
+  - terraform
+
+skip-path:
+  - test_data
+  - examples
+
+skip-check:
+  # CKV_TF_1: Module sources use version pins from the private registry (registry.infrahouse.com), not commit
+  # hashes. InfraHouse standard: exact version pins, updated by Renovate in individual, reviewed PRs.
+  - CKV_TF_1
+
+  # CKV2_AWS_3: the check expects an organization-level GuardDuty configuration (a delegated administrator and
+  # member enrollment). This module configures GuardDuty in one account; the organization's delegation belongs to
+  # its management account. terraform-aws-iso27001's .checkov.yml skips it for the same reason.
+  - CKV2_AWS_3
+
+  # CKV_AWS_26: the findings topic isn't encrypted at rest. The AWS-managed key aws/sns, the coding standard's
+  # default, may stop delivery: SNS's documentation says event sources such as EventBridge need a customer managed key
+  # whose policy admits them, and nothing has shown that the event target's role changes that. Aleks decided on
+  # 2026-12-10 to skip the check rather than add a customer managed key ("just skip. doesn't matter").
+  - CKV_AWS_26
+
+compact: true
+quiet: false

@@ -8,7 +8,7 @@ provider "aws" {
   }
   default_tags {
     tags = {
-      "created_by" : "infrahouse/terraform-aws-ecs" # GitHub repository that created a resource
+      "created_by" : "infrahouse/terraform-aws-guardduty-configuration" # GitHub repository that created a resource
     }
 
   }
