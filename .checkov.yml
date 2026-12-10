@@ -1,0 +1,22 @@
+# Checkov configuration: the managed Checkov Scan workflow (github-control's checkov.yml) runs
+# `checkov -d . --config-file .checkov.yml`, which fails without this file.
+
+framework:
+  - terraform
+
+skip-path:
+  - test_data
+  - examples
+
+skip-check:
+  # CKV_TF_1: Module sources use version pins from the private registry (registry.infrahouse.com), not commit
+  # hashes. InfraHouse standard: exact version pins, updated by Renovate in individual, reviewed PRs.
+  - CKV_TF_1
+
+  # CKV2_AWS_3: the check expects an organization-level GuardDuty configuration (a delegated administrator and
+  # member enrollment). This module configures GuardDuty in one account; the organization's delegation belongs to
+  # its management account. terraform-aws-iso27001's .checkov.yml skips it for the same reason.
+  - CKV2_AWS_3
+
+compact: true
+quiet: false
