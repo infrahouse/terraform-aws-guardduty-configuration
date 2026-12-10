@@ -36,35 +36,40 @@ after any change to a `.tf` file.
 
 ### Where to run it
 
-In an AWS account and region with no GuardDuty detector. This command must print nothing:
+In an AWS account and region with no GuardDuty detector. Don't use an account whose GuardDuty an organization
+administrator manages: the apply fails with "a detector already exists for the current account". The test destroys
+the detector at the end, so GuardDuty stops in that region until something enables it again. Use an account where
+that's acceptable.
+
+Run every command below with the same credentials and region, so that `make` and the `aws` commands act in the same
+account. The simplest way is an AWS CLI profile for a role there that may manage GuardDuty, EventBridge, SNS and IAM,
+with `TEST_ROLE=` (empty), so the test uses that profile too:
 
 ```bash
+export AWS_PROFILE=guardduty-tester
 aws guardduty list-detectors --region us-east-2 --query DetectorIds --output text
 ```
 
-Don't use an account whose GuardDuty an organization administrator manages: the apply fails with "a detector already
-exists for the current account". The test destroys the detector at the end, so GuardDuty stops in that region until
-something enables it again. Use an account where that's acceptable.
+The second command must print nothing. If you pass `TEST_ROLE=<role ARN>` instead, the test assumes that role from
+your current credentials: then run the `aws` commands as that role as well, or they check another account.
 
 ### Run it
 
 ```bash
 make bootstrap
-make test-clean TEST_REGION=us-east-2 TEST_ROLE=arn:aws:iam::123456789012:role/guardduty-tester
+make test-clean TEST_REGION=us-east-2 TEST_ROLE=
 ```
 
-`TEST_ROLE` is a role your current credentials can assume, with permission to manage GuardDuty, EventBridge, SNS and
-IAM. Pass `TEST_ROLE=` (empty) to use your current credentials directly. The test applies `test_data/` with AWS
-provider 5 and then 6, and destroys everything after each.
+The test applies `test_data/` with AWS provider 5 and then 6, and destroys everything after each.
 
 ### Check that a finding reaches the email
 
 The test only applies and destroys. To check the notification path end to end, keep the resources, use an address you
-can read, and send a sample finding:
+can read, and send a sample finding, with the same `AWS_PROFILE` as above:
 
 ```bash
 export TF_VAR_notifications_email=you@example.com
-make test-keep TEST_REGION=us-east-2 TEST_ROLE=arn:aws:iam::123456789012:role/guardduty-tester
+make test-keep TEST_REGION=us-east-2 TEST_ROLE=
 ```
 
 1. Confirm the subscription: SNS sends "AWS Notification - Subscription Confirmation" to that address.
