@@ -6,7 +6,7 @@ TEST_ROLE="arn:aws:iam::784892938768:role/guardduty-configuration-tester"
 # builds an EKS cluster. Under -x a failure in the unit tests builds nothing in AWS, and one in the module's
 # test builds no cluster.
 UNIT_TESTS=tests/test_check_finding_shape.py tests/test_module_source.py tests/test_architecture_diagram.py \
-	tests/test_examples.py
+	tests/test_examples.py tests/test_install_hooks.py
 TESTS=${UNIT_TESTS} tests/test_module.py tests/test_finding_shape.py
 # How many minutes after its first DNS request `make test-evidence` waits for the instance-only finding.
 INSTANCE_FINDING_WAIT ?= 90
@@ -27,14 +27,18 @@ export PRINT_HELP_PYSCRIPT
 help: install-hooks
 	@python -c "$$PRINT_HELP_PYSCRIPT" < Makefile
 
+# Each hook is removed first: an older install-hooks made .git/hooks/pre-commit a symlink to
+# hooks/pre-commit, and printf would write through it.
 .PHONY: install-hooks
 install-hooks:  ## Install repo hooks
 	@echo "Checking and installing hooks"
 	@test -d .git/hooks || (echo "Looks like you are not in a Git repo" ; exit 1)
 	@test -f hooks/pre-commit && \
+		rm -f .git/hooks/pre-commit && \
 		printf '#!/bin/sh\nexec bash hooks/pre-commit\n' > .git/hooks/pre-commit && \
 		chmod +x .git/hooks/pre-commit || true
 	@test -f hooks/commit-msg && \
+		rm -f .git/hooks/commit-msg && \
 		printf '#!/bin/sh\nexec bash hooks/commit-msg "$$@"\n' > .git/hooks/commit-msg && \
 		chmod +x .git/hooks/commit-msg || true
 
