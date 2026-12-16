@@ -79,6 +79,42 @@ Read [docs/kubernetes.md](docs/kubernetes.md) before you turn the add-on on. In 
   clusters, leave `enable_eks_addon_management` off and tag those clusters `GuardDutyManaged = true`
   ([Managing security agent automatically for Amazon EKS resources][gd-eks-tags]).
 
+### Check what a runtime finding names
+
+With the agent on a cluster, GuardDuty reports `Backdoor:Runtime/C&CActivity.B!DNS` when a process queries a domain
+associated with a known command and control server. AWS names `guarddutyc2activityb.com` as the domain to test it
+with ([Runtime Monitoring finding types][gd-runtime-findings]). To check, in your own account, that the finding names
+the pod, its container and its process:
+
+1. With kubectl pointed at a cluster that GuardDuty's runtime coverage shows as healthy, resolve the domain from a pod.
+   This pod resolves it every 10 seconds for 15 minutes, then deletes itself:
+
+   ```bash
+   kubectl run guardduty-c2-test --rm -i --restart=Never --image=public.ecr.aws/docker/library/busybox:1.37.0 \
+     -- sh -c 'for i in $(seq 90); do nslookup guarddutyc2activityb.com.; sleep 10; done'
+   ```
+
+2. Then, from a clone of this repository, with Python 3, boto3 and credentials of the account, run the check:
+
+   ```bash
+   python3 scripts/check_finding_shape.py --region us-west-2
+   ```
+
+The check reads the newest `Backdoor:Runtime/C&CActivity.B!DNS` finding for the domain through GuardDuty's API, and
+prints each field, where the finding holds it, and its value. It needs `guardduty:ListDetectors`,
+`guardduty:ListFindings` and `guardduty:GetFindings`. It exits with:
+
+- 0 when the finding names the cluster, the node, the workload (name, namespace and type), the container (name and
+  image), the process (name, executable path and PID) and the domain;
+- 1 when it lacks one of them;
+- 3 when the Region has no such finding;
+- 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain, the finding that names the EC2 instance
+  and nothing below it.
+
+In InfraHouse's test account the runtime finding came 2 minutes 40 seconds after the pod's first request (observed
+on 2026-12-16). [docs/kubernetes.md](docs/kubernetes.md#what-the-runtime-finding-names) shows what it named.
+
+[gd-runtime-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/findings-runtime-monitoring.html
 [gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
 [gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
 [gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
@@ -88,29 +124,63 @@ Read [docs/kubernetes.md](docs/kubernetes.md) before you turn the add-on on. In 
 
 ## Testing
 
-The test runs in CI on every pull request: CI runs `make test`, the same as `make test-clean`. It runs in
+The tests run in CI on every pull request: CI runs `make test`, the same as `make test-clean`. They run in
 InfraHouse's standalone test account, an AWS account outside InfraHouse's organization, so no organization's GuardDuty
-administrator owns a detector there. `TEST_ROLE` in the Makefile names the account's tester role. The test assumes it
-from CI's role, so its session lasts one hour at most; no single Terraform run in the test takes that long.
+administrator owns a detector there. `TEST_ROLE` in the Makefile names the account's tester role. The tests assume it
+from CI's role, so its session lasts one hour at most: no single Terraform run in the tests takes that long, and the
+waits in Python use pytest-infrahouse's `boto3_session`, which renews its credentials.
 
-For each configuration in `tests/test_module.py` (`defaults`, `kubernetes` and `inverted`) and each hashicorp/aws
-version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one after another, the test:
+`make test` runs three test files, in this order, and stops at the first failure, so a failure in the first two builds
+no cluster:
 
-1. checks that the Region has no GuardDuty detector;
-2. applies `test_data/guardduty-configuration`;
-3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
-   Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
-4. checks that the module manages nothing but GuardDuty resources, and that a second plan has no changes;
-5. destroys it, and checks that the Region has no detector left.
+1. `tests/test_check_finding_shape.py`: unit tests of the finding-shape check, `scripts/check_finding_shape.py`. They
+   need no AWS.
+2. `tests/test_module.py`. For each configuration (`defaults`, `kubernetes` and `inverted`) and each hashicorp/aws
+   version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one after another, the test:
+   1. checks that the Region has no GuardDuty detector;
+   2. applies `test_data/guardduty-configuration`;
+   3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
+      Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
+   4. checks that the module manages nothing but GuardDuty resources, and that a second plan has no changes;
+   5. destroys it, and checks that the Region has no detector left.
 
-Then it checks that an invalid `finding_publishing_frequency` fails at plan.
+   Then it checks that an invalid `finding_publishing_frequency` fails at plan.
+3. `tests/test_finding_shape.py`, the finding-shape test. It proves that GuardDuty's finding from a pod names the pod,
+   its container and its process:
+   1. The `eks` fixture (`tests/conftest.py`, `test_data/eks`) builds an EKS cluster in the private subnets of
+      pytest-infrahouse's `service_network`: Kubernetes 1.37, with a managed node group of two t3.medium nodes.
+   2. The test checks that the Region has no detector, and applies the module with the `kubernetes` configuration
+      ("Kubernetes on EC2" above) on the latest hashicorp/aws the module allows.
+   3. It turns on the new Security Hub (`aws_securityhub_account_v2`, in `test_data/security-hub`).
+   4. It waits until GuardDuty's `ListCoverage` reports the cluster `HEALTHY`, with every node covered.
+   5. It runs a Deployment whose container resolves `guarddutyc2activityb.com` every 10 seconds, waits for the
+      cluster's `Backdoor:Runtime/C&CActivity.B!DNS` finding, and runs the check on it. It asserts that the finding
+      names the test's cluster, pod, namespace, container and image, and one of the cluster's nodes.
+   6. It records the instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, for the same node, if GuardDuty has
+      produced it. By default it doesn't wait for it.
+   7. It reads the runtime finding through the new Security Hub's `GetFindingsV2`, and fails if it doesn't arrive
+      within 30 minutes. It records which of the check's values Security Hub's finding holds, and where.
+   8. It destroys what it made, and checks that the Region has no detector and no Security Hub. Then the fixtures
+      destroy the cluster and the network.
 
-GuardDuty allows one detector per account and Region, so:
+   It prints the field tables of GuardDuty's finding and of Security Hub's. It writes its evidence as each step
+   completes, to `--evidence-dir` or to a temporary directory whose path it prints: the findings as `GetFindings` and
+   `GetFindingsV2` returned them, and `summary.json`, with the field tables, the timings and the versions. The
+   evidence holds the account's resource IDs: keep it out of the repository.
 
-- Don't run the test while CI's test runs in the same account and Region.
-- Never interrupt a running test: an interrupted teardown leaves the detector behind, and the next run fails on it. To
-  remove what a test left, run `terraform destroy -var-file=terraform.tfvars` in `test_data/guardduty-configuration`,
-  with the credentials the test used.
+In a run on 2026-12-16 the finding-shape test took 39 minutes: 15 minutes to build the network and the cluster, 9
+until GuardDuty covered the cluster, 3 until the runtime finding, and 12 to tear down. `make test` adds about 4
+minutes for the first two files.
+
+The test account allows 5 vCPUs of on-demand standard instances in us-west-2 (read 2026-12-15), and the cluster's two
+t3.medium nodes take 4. GuardDuty allows one detector per account and Region, and the account has room for one
+cluster, so:
+
+- Don't run the tests while CI's test runs in the same account and Region.
+- Never interrupt a running test: an interrupted teardown leaves a detector, a cluster or a VPC behind, and the next
+  run fails on it. To remove what a test left, run `terraform destroy -var-file=terraform.tfvars` with the credentials
+  the test used, in this order: in `test_data/security-hub` and `test_data/guardduty-configuration`, in `test_data/eks`,
+  and in pytest-infrahouse's `data/service-network`, in the Python environment's `site-packages`.
 
 ### Run it yourself
 
@@ -119,6 +189,14 @@ With credentials that may assume `TEST_ROLE`:
 ```bash
 make bootstrap
 make test-clean
+```
+
+`make test-evidence` runs the check's unit tests and the finding-shape test for evidence: it also waits for the
+instance-only finding, until 90 minutes after the pod's first DNS request (`INSTANCE_FINDING_WAIT`), and writes the
+evidence to `EVIDENCE_DIR` if you set it:
+
+```bash
+make test-evidence EVIDENCE_DIR=/tmp/finding-shape-evidence
 ```
 
 <!-- BEGIN_TF_DOCS -->
