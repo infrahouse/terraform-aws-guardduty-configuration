@@ -48,9 +48,8 @@ variable "enable_eks_audit_logs" {
 
 variable "finding_publishing_frequency" {
   description = <<-EOT
-    How often GuardDuty sends updates of an existing finding to EventBridge, and so to the
-    notifications: FIFTEEN_MINUTES, ONE_HOUR or SIX_HOURS. New findings are sent in near real time
-    whatever this is.
+    How often GuardDuty sends new observations of an existing finding to EventBridge and to Security
+    Hub: FIFTEEN_MINUTES, ONE_HOUR or SIX_HOURS. A new finding is sent right away whatever this is.
     null, the default, leaves it as GuardDuty sets it: SIX_HOURS on a new detector.
   EOT
   type        = string
@@ -67,10 +66,6 @@ variable "finding_publishing_frequency" {
       leave it as GuardDuty sets it. Got: ${jsonencode(var.finding_publishing_frequency)}.
     EOT
   }
-}
-
-variable "notifications_email" {
-  description = "Email to send GuardDuty finding notifications"
 }
 
 variable "tags" {
