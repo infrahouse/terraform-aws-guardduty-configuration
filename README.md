@@ -1,6 +1,6 @@
 # terraform-aws-guardduty-configuration
 
-The module configures AWS GuardDuty threat detection service in a single region with comprehensive monitoring capabilities and email notifications.
+The module configures AWS GuardDuty threat detection service in a single region with comprehensive monitoring capabilities.
 
 ## Features
 
@@ -13,8 +13,8 @@ The module configures AWS GuardDuty threat detection service in a single region 
   - Runtime monitoring, with GuardDuty managing its security agent on EC2 instances (on by default), on EKS clusters
     and on ECS Fargate tasks (off by default)
   - EKS audit logs (EKS Protection), if you set `enable_eks_audit_logs`
-- **Finding publishing frequency**: How often updates of a finding reach the notifications, if you set it
-- **Automated Notifications**: Sets up CloudWatch Events and SNS to send email alerts for GuardDuty findings
+- **Finding publishing frequency**: How often GuardDuty sends new observations of a finding to EventBridge and
+  Security Hub, if you set it
 - **Customizable Tags**: Apply custom tags to all created resources
 
 ## Usage
@@ -23,14 +23,26 @@ The module configures AWS GuardDuty threat detection service in a single region 
 module "guard_duty" {
   source  = "infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
-
-  notifications_email = "dev@infrahouse.com"
 }
 ```
 
-Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56. Every input added after 0.3.0 defaults
-to what 0.3.0 did: a root on 0.3.0, with hashicorp/aws 6.70 or later, that upgrades the module and sets no new input
-plans no change. [docs/configuration.md](docs/configuration.md) explains each input.
+[docs/configuration.md](docs/configuration.md) explains each input.
+
+### Where findings go
+
+The module sends no notification. GuardDuty keeps its findings for 90 days
+([Processing GuardDuty findings with Amazon EventBridge][gd-eventbridge]). When AWS Security Hub CSPM is enabled in the
+same account and Region, GuardDuty sends it every finding, a new one usually within five minutes
+([Integrating with AWS Security Hub CSPM][gd-securityhub]).
+
+### Upgrading from 0.3.0
+
+- Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56.
+- `notifications_email` is gone, with the email notifications: remove it from the module call. The plan then destroys
+  the 7 resources that sent them (the EventBridge rule `GuardDutyFindings` and its target, the SNS topic and its email
+  subscription, and the IAM role, policy and attachment that let EventBridge publish to the topic), and changes
+  nothing on the detector.
+- Every input added after 0.3.0 defaults to what 0.3.0 did.
 
 ### Kubernetes on EC2
 
@@ -41,8 +53,6 @@ its security agent on every cluster as an EKS add-on.
 module "guard_duty" {
   source  = "infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
-
-  notifications_email = "dev@infrahouse.com"
 
   enable_eks_audit_logs       = true
   enable_eks_addon_management = true
@@ -72,6 +82,8 @@ Read [docs/kubernetes.md](docs/kubernetes.md) before you turn the add-on on. In 
 [gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
 [gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
 [gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
+[gd-eventbridge]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
+[gd-securityhub]: https://docs.aws.amazon.com/guardduty/latest/ug/securityhub-integration.html
 
 ## Testing
 
@@ -87,7 +99,7 @@ version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one
 2. applies `test_data/guardduty-configuration`;
 3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
    Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
-4. plans again, and asserts that the plan has no changes;
+4. checks that the module manages nothing but GuardDuty resources, and that a second plan has no changes;
 5. destroys it, and checks that the Region has no detector left.
 
 Then it checks that an invalid `finding_publishing_frequency` fails at plan.
@@ -107,32 +119,6 @@ With credentials that may assume `TEST_ROLE`:
 make bootstrap
 make test-clean
 ```
-
-### Check that a finding reaches the email
-
-The test doesn't check the notification path. To check it end to end, keep one configuration's resources, use an
-address you can read, and send a sample finding:
-
-```bash
-export TF_VAR_notifications_email=you@example.com
-pytest -xvvs --aws-region=us-west-2 --test-role-arn=<TEST_ROLE> --keep-after -k "defaults and aws-6-latest" \
-  tests/test_module.py
-```
-
-1. Confirm the subscription: SNS sends "AWS Notification - Subscription Confirmation" to that address.
-2. Send a sample finding, with credentials for the test account (for example, as `TEST_ROLE`):
-   ```bash
-   DETECTOR_ID=$(aws guardduty list-detectors --region us-west-2 --query 'DetectorIds[0]' --output text)
-   aws guardduty create-sample-findings --region us-west-2 --detector-id "$DETECTOR_ID" \
-     --finding-types Recon:EC2/PortProbeUnprotectedPort
-   ```
-3. The finding arrives by email within a few minutes. If it doesn't, the `GuardDutyFindings` rule's
-   `FailedInvocations` metric (namespace `AWS/Events`) shows whether EventBridge couldn't publish to the topic.
-4. Destroy, with the same `TF_VAR_notifications_email` still set:
-   ```bash
-   cd test_data/guardduty-configuration
-   terraform destroy -var-file=terraform.tfvars
-   ```
 
 <!-- BEGIN_TF_DOCS -->
 
