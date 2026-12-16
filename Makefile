@@ -2,6 +2,13 @@
 
 TEST_REGION="us-west-2"
 TEST_ROLE="arn:aws:iam::784892938768:role/guardduty-configuration-tester"
+# In this order: the check's unit tests, which need no AWS, the module's test, then the finding-shape
+# test, which builds an EKS cluster. Under -x a failure in the first two builds no cluster.
+TESTS=tests/test_check_finding_shape.py tests/test_module.py tests/test_finding_shape.py
+# How many minutes after its first DNS request `make test-evidence` waits for the instance-only finding.
+INSTANCE_FINDING_WAIT ?= 90
+# Where `make test-evidence` writes the evidence. Empty: a new temporary directory, whose path it prints.
+EVIDENCE_DIR ?=
 
 define PRINT_HELP_PYSCRIPT
 import re, sys
@@ -26,22 +33,31 @@ install-hooks:  ## Install repo hooks
 
 
 .PHONY: test
-test: test-clean  ## Run the test and destroy its resources (CI runs this)
+test: test-clean  ## Run the tests and destroy their resources (CI runs this)
 
 .PHONY: test-keep
-test-keep:  ## Run a test and keep resources
+test-keep:  ## Run the tests and keep resources
 	pytest -xvvs \
 		--aws-region=${TEST_REGION} \
 		--test-role-arn=${TEST_ROLE} \
 		--keep-after \
-		tests/test_module.py
+		${TESTS}
 
 .PHONY: test-clean
-test-clean:  ## Run a test and destroy resources
+test-clean:  ## Run the tests and destroy resources
 	pytest -xvvs \
 		--aws-region=${TEST_REGION} \
 		--test-role-arn=${TEST_ROLE} \
-		tests/test_module.py
+		${TESTS}
+
+.PHONY: test-evidence
+test-evidence:  ## Run the finding-shape test, waiting for the instance-only finding too, and destroy resources
+	pytest -xvvs \
+		--aws-region=${TEST_REGION} \
+		--test-role-arn=${TEST_ROLE} \
+		--instance-finding-wait=${INSTANCE_FINDING_WAIT} \
+		$(if ${EVIDENCE_DIR},--evidence-dir=${EVIDENCE_DIR}) \
+		tests/test_check_finding_shape.py tests/test_finding_shape.py
 
 
 .PHONY: bootstrap
@@ -62,7 +78,7 @@ fmt: format
 format:  ## Use terraform fmt to format all files in the repo
 	@echo "Formatting terraform files"
 	terraform fmt -recursive
-	black tests
+	black tests scripts
 
 define BROWSER_PYSCRIPT
 import os, webbrowser, sys
@@ -84,5 +100,5 @@ docs: ## generate Sphinx HTML documentation, including API docs
 .PHONY: lint
 lint:  ## Lint the module
 	@echo "Check code style"
-	black --check tests
+	black --check tests scripts
 	terraform fmt -check
