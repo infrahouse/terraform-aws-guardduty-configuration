@@ -10,7 +10,8 @@ GuardDuty watches Kubernetes in two ways, and the module has an input for each:
   happens on the nodes. The module always enables Runtime Monitoring itself; this input decides whether GuardDuty
   manages the agent on EKS.
 
-Every fact below comes from AWS's documentation, linked where it is stated.
+Every fact below comes from AWS's documentation, linked where it is stated, except what InfraHouse's test observed,
+which says so, with its date.
 
 ## Usage: Kubernetes on EC2
 
@@ -55,6 +56,89 @@ of events. While both run, it may report duplicate findings
   enablements use link-local in the Regions that support it, a VPC that already has GuardDuty's endpoint keeps using
   it, and GuardDuty sets connectivity up in all the account's VPCs
   ([How the security agent connects to GuardDuty][gd-connectivity]).
+
+## What the runtime finding names
+
+GuardDuty's finding from DNS logs, `Backdoor:EC2/C&CActivity.B!DNS`, names the EC2 instance that sent the DNS request.
+On a node that runs many pods, that doesn't say which pod sent it. With Runtime Monitoring's agent on the node,
+GuardDuty reports `Backdoor:Runtime/C&CActivity.B!DNS` when a process queries a domain associated with a known command
+and control server, and names `guarddutyc2activityb.com` as the domain to test it with
+([Runtime Monitoring finding types][gd-runtime-findings]). A Runtime Monitoring finding may carry the Kubernetes
+workload's name, type and namespace, the container's name and image, and the process's name, executable path and ID
+([Finding details][gd-finding-details]).
+
+Observed on 2026-12-16 in InfraHouse's test, `tests/test_finding_shape.py`. The cluster ran EKS 1.37 with the agent
+add-on v1.17.4-eksbuild.2. A Deployment of one pod, in the namespace `finding-shape`, ran a busybox container that
+resolved `guarddutyc2activityb.com.` every 10 seconds. GuardDuty created the runtime finding 2 minutes 40 seconds after
+the first request. The finding-shape check read it from `GetFindings`; `KubernetesWorkloadDetails` stands for
+`Resource.KubernetesDetails.KubernetesWorkloadDetails`:
+
+| Field | Where the finding holds it | Value |
+|---|---|---|
+| cluster | `Resource.EksClusterDetails.Name` | `pytest-eks-b6722aa7` |
+| node | `Resource.InstanceDetails.InstanceId` | the node's EC2 instance ID |
+| workload name | `KubernetesWorkloadDetails.Name` | `c2-dns-84f75956b9-kxzb8` |
+| workload namespace | `KubernetesWorkloadDetails.Namespace` | `finding-shape` |
+| workload type | `KubernetesWorkloadDetails.Type` | `pods` |
+| container name | `KubernetesWorkloadDetails.Containers[0].Name` | `resolver` |
+| container image | `KubernetesWorkloadDetails.Containers[0].Image` | `public.ecr.aws/docker/library/busybox:1.37.0` |
+| process name | `Service.RuntimeDetails.Process.Name` | `nslookup` |
+| process executable path | `Service.RuntimeDetails.Process.ExecutablePath` | `/bin/nslookup` |
+| process PID | `Service.RuntimeDetails.Process.Pid` | `6402` |
+| domain | `Service.Action.DnsRequestAction.Domain` | `guarddutyc2activityb.com` |
+
+Also observed in that finding:
+
+- **The workload is the pod**, of type `pods`, not its Deployment; nothing in the finding names the Deployment.
+  `KubernetesWorkloadDetails.Uid` has the pod's UID.
+- **The container is in the workload's `Containers`.** The finding had no `Resource.ContainerDetails`.
+- **The process** is named as it was started: busybox's `nslookup` link, `/bin/nslookup`. `Pid` is the process's ID
+  on the node; `NamespacePid` has its ID in the container, and `Lineage` its parent, `sh`.
+- **The title names only the instance:** "A Command & Control server domain name was queried by EC2 instance …". The
+  pod, the container and the process are in the finding's details.
+
+### As the new Security Hub returns it
+
+The new Security Hub receives findings from GuardDuty, in OCSF ([What is AWS Security Hub?][sh-what-is]). In the same
+test, with the new Security Hub turned on in the account and Region, `GetFindingsV2` returned the finding as an OCSF
+"Detection Finding", processed 7 seconds after GuardDuty created it. Where it held the check's values, found by value
+(observed 2026-12-16):
+
+| Field | Where Security Hub's finding holds it |
+|---|---|
+| cluster | `resources[0].name` (type `AWS::EKS::Cluster`) |
+| node | `resources[1].uid` (type `AWS::EC2::Instance`) |
+| workload name | `resources[2].name` (type `AWS::Container::KubernetesWorkload`) |
+| workload namespace | `resources[2].namespace` |
+| workload type | not carried |
+| container name | not carried |
+| container image | not carried |
+| process name | `evidences[0].actor.process.name` |
+| process executable path | `evidences[0].actor.process.file.path` |
+| process PID | `evidences[0].actor.process.pid` |
+| domain | `evidences[1].query.hostname` |
+
+### Check it in your account
+
+1. With kubectl pointed at a cluster that GuardDuty's runtime coverage shows as healthy, resolve the test domain from a
+   pod. This pod resolves it every 10 seconds for 15 minutes, then deletes itself:
+
+    ```bash
+    kubectl run guardduty-c2-test --rm -i --restart=Never --image=public.ecr.aws/docker/library/busybox:1.37.0 \
+      -- sh -c 'for i in $(seq 90); do nslookup guarddutyc2activityb.com.; sleep 10; done'
+    ```
+
+2. Then, from a clone of the [module's repository][repository], with Python 3, boto3 and credentials of the account, run
+   the check:
+
+    ```bash
+    python3 scripts/check_finding_shape.py --region us-west-2
+    ```
+
+The check reads the newest `Backdoor:Runtime/C&CActivity.B!DNS` finding for the domain through GuardDuty's API, and
+prints the first table above for it. It needs `guardduty:ListDetectors`, `guardduty:ListFindings` and
+`guardduty:GetFindings`. It exits with 0 when the finding names every field of that table, 1 when it lacks one, 3 when
+the Region has no such finding, and 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain.
 
 ## Limit the agent to chosen clusters
 
@@ -117,3 +201,7 @@ doesn't say that deleting the detector, which is what destroying this module doe
 [gd-connectivity]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-connectivity.html
 [gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
 [gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
+[gd-runtime-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/findings-runtime-monitoring.html
+[gd-finding-details]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
+[sh-what-is]: https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub-v2.html
+[repository]: https://github.com/infrahouse/terraform-aws-guardduty-configuration
