@@ -20,8 +20,9 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # The source the coding standard requires: InfraHouse modules come from registry.infrahouse.com.
 REGISTRY_SOURCE = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
 
-SOURCE_RE = re.compile(r'^\s*source\s*=\s*"(?P<source>[^"]*)"\s*$')
-VERSION_RE = re.compile(r'^\s*version\s*=\s*"(?P<version>[^"]*)"\s*$')
+# Each may end in an HCL line comment, ``#`` or ``//``.
+SOURCE_RE = re.compile(r'^\s*source\s*=\s*"(?P<source>[^"]*)"\s*(?:(?:#|//).*)?$')
+VERSION_RE = re.compile(r'^\s*version\s*=\s*"(?P<version>[^"]*)"\s*(?:(?:#|//).*)?$')
 # An example calls the published module as a reader would copy it: the registry source, and an
 # exact version on the next line.
 REGISTRY_CALL_RE = re.compile(

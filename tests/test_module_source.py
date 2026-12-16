@@ -98,6 +98,16 @@ BREAKAGES: Dict[str, Callable[[Path], None]] = {
         REGISTRY_LINE,
         'source  = "infrahouse/guardduty-configuration/aws"',
     ),
+    "README: the public registry's source, then a # comment": lambda root: RepositoryCopy.replace(
+        root / "README.md",
+        REGISTRY_LINE,
+        'source  = "infrahouse/guardduty-configuration/aws" # public',
+    ),
+    "docs: a git source, then a // comment": lambda root: RepositoryCopy.replace(
+        root / "docs" / "index.md",
+        REGISTRY_LINE,
+        'source  = "git::https://github.com/infrahouse/terraform-aws-guardduty-configuration" // git',
+    ),
     "docs: a git source": lambda root: RepositoryCopy.replace(
         root / "docs" / "index.md",
         REGISTRY_LINE,
