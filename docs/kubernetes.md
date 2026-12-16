@@ -19,7 +19,7 @@ For EKS clusters whose nodes are EC2 instances:
 
 ```hcl
 module "guard_duty" {
-  source  = "infrahouse/guardduty-configuration/aws"
+  source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
 
   enable_eks_audit_logs       = true
@@ -125,6 +125,23 @@ test, with the new Security Hub turned on in the account and Region, `GetFinding
 | process PID | `evidences[0].actor.process.pid` |
 | domain | `evidences[1].query.hostname` |
 
+To get the container and its image back, read the finding from GuardDuty. Security Hub's copy holds the GuardDuty
+finding's ARN in `finding_info.uid`, `arn:aws:guardduty:<region>:<account>:detector/<detector-id>/finding/<finding-id>`,
+and its ID in `finding_info.uid_alt` (observed in each of three runs of the test on 2026-12-16).
+`guardduty:GetFindings` with that detector ID and finding ID, in the finding's account and Region, returns
+`Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers`, each entry with the container's `Name` and `Image`
+([GetFindings][gd-get-findings], [Container][gd-container]). As the activity repeats, GuardDuty updates the finding
+with the latest details, so `GetFindings` returns the latest occurrence ([Finding aggregation][gd-aggregation]): in two
+of the three runs, the process PID in Security Hub's copy differed from an earlier `GetFindings` read, which had a lower
+count (observed on 2026-12-16). GuardDuty also sends each finding to EventBridge, with the finding's JSON, whose fields
+`GetFindings` documents, as the event's `detail`
+([Processing GuardDuty findings with Amazon EventBridge][gd-eventbridge]).
+
+In each of the three runs, Security Hub's copy listed `container` in `metadata.profiles`, and had no `container`
+object (observed on 2026-12-16). `container` is OCSF's container profile, which adds a `container` attribute of type
+Container ([OCSF 1.8.0 container profile][ocsf-container]). A Container object has the container's `name` and `image`
+([OCSF 1.8.0 Container object][ocsf-container-object]).
+
 ### Check it in your account
 
 1. With kubectl pointed at a cluster whose coverage status is Healthy in GuardDuty's console (Runtime Monitoring, EKS
@@ -216,4 +233,10 @@ doesn't say that deleting the detector, which is what destroying this module doe
 [eks-coredns]: https://docs.aws.amazon.com/eks/latest/userguide/managing-coredns.html
 [gd-finding-details]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
 [sh-what-is]: https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub-v2.html
+[gd-get-findings]: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_GetFindings.html
+[gd-container]: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_Container.html
+[gd-aggregation]: https://docs.aws.amazon.com/guardduty/latest/ug/finding-aggregation.html
+[gd-eventbridge]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
+[ocsf-container]: https://schema.ocsf.io/1.8.0/profiles/container
+[ocsf-container-object]: https://schema.ocsf.io/1.8.0/objects/container
 [repository]: https://github.com/infrahouse/terraform-aws-guardduty-configuration

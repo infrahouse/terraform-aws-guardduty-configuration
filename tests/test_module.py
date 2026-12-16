@@ -7,7 +7,7 @@ Region, so the configurations and the provider versions run one after another.
 import json
 from os import path as osp
 from subprocess import CalledProcessError
-from typing import Optional
+from typing import Any, Optional
 
 import pytest
 from pytest_infrahouse import terraform_apply
@@ -52,11 +52,12 @@ def test_module(
     aws_provider_version: str,
     configuration: str,
     guardduty: GuardDuty,
+    boto3_session: Any,
 ) -> None:
     """
-    Apply the module, check every setting it manages through GuardDuty's API, check that it manages
-    nothing but GuardDuty and that a second plan has no changes, destroy it, and check that the
-    Region has no detector left.
+    Apply the module, check its outputs and every setting it manages through GuardDuty's API,
+    check that it manages nothing but GuardDuty and that a second plan has no changes, destroy it,
+    and check that the Region has no detector left.
     """
     inputs = CONFIGURATIONS[configuration]
     assert guardduty.detector_ids == [], (
@@ -70,10 +71,24 @@ def test_module(
         root.path,
         destroy_after=not keep_after,
         json_output=True,
-    ):
+    ) as tf_output:
         detector_ids = guardduty.detector_ids
         assert len(detector_ids) == 1, f"Expected one detector, found {detector_ids}"
-        detector = guardduty.read(detector_ids[0])
+        detector_id = detector_ids[0]
+        assert tf_output["detector_id"]["value"] == detector_id, (
+            "The detector_id output isn't the detector GuardDuty lists: "
+            f"{tf_output['detector_id']['value']} != {detector_id}"
+        )
+        caller = boto3_session.client(
+            "sts", region_name=aws_region
+        ).get_caller_identity()
+        partition = caller["Arn"].split(":")[1]
+        expected_arn = (
+            f"arn:{partition}:guardduty:{aws_region}:{caller['Account']}"
+            f":detector/{detector_id}"
+        )
+        assert tf_output["detector_arn"]["value"] == expected_arn
+        detector = guardduty.read(detector_id)
         LOG.info(
             "Settings GuardDuty sets, not the module: %s",
             json.dumps(detector.unmanaged(inputs), indent=2, sort_keys=True),

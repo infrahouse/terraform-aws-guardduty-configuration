@@ -32,6 +32,8 @@ terraform.tfvars
 tf.plan
 .idea
 /docs/_build/
+# What make docs builds
+/site/
 /plan.stderr
 /plan.stdout
 __pycache__

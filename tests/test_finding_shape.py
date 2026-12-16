@@ -45,7 +45,7 @@ MODULE_INPUTS = CONFIGURATIONS["kubernetes"]
 AWS_PROVIDER_VERSION = AWS_PROVIDER_VERSIONS["aws-6-latest"]
 
 # How long the test waits, at most, in seconds, and how often it checks. GuardDuty covered the
-# cluster 8 to 30 minutes after the module's apply in runs on 2026-12-16.
+# cluster 8 to 54 minutes after the module's apply in runs on 2026-12-16.
 COVERAGE_TIMEOUT = 60 * 60
 COVERAGE_INTERVAL = 30
 RUNTIME_FINDING_TIMEOUT = 60 * 60

@@ -2,9 +2,12 @@
 
 TEST_REGION="us-west-2"
 TEST_ROLE="arn:aws:iam::784892938768:role/guardduty-configuration-tester"
-# In this order: the check's unit tests, which need no AWS, the module's test, then the finding-shape
-# test, which builds an EKS cluster. Under -x a failure in the first two builds no cluster.
-TESTS=tests/test_check_finding_shape.py tests/test_module.py tests/test_finding_shape.py
+# In this order: the unit tests, which need no AWS, the module's test, then the finding-shape test, which
+# builds an EKS cluster. Under -x a failure in the unit tests builds nothing in AWS, and one in the module's
+# test builds no cluster.
+UNIT_TESTS=tests/test_check_finding_shape.py tests/test_module_source.py tests/test_architecture_diagram.py \
+	tests/test_examples.py tests/test_install_hooks.py
+TESTS=${UNIT_TESTS} tests/test_module.py tests/test_finding_shape.py
 # How many minutes after its first DNS request `make test-evidence` waits for the instance-only finding.
 INSTANCE_FINDING_WAIT ?= 90
 # Where `make test-evidence` writes the evidence. Empty: a new temporary directory, whose path it prints.
@@ -24,12 +27,20 @@ export PRINT_HELP_PYSCRIPT
 help: install-hooks
 	@python -c "$$PRINT_HELP_PYSCRIPT" < Makefile
 
+# Each hook is removed first: an older install-hooks made .git/hooks/pre-commit a symlink to
+# hooks/pre-commit, and printf would write through it.
 .PHONY: install-hooks
 install-hooks:  ## Install repo hooks
 	@echo "Checking and installing hooks"
 	@test -d .git/hooks || (echo "Looks like you are not in a Git repo" ; exit 1)
-	@test -L .git/hooks/pre-commit || ln -fs ../../hooks/pre-commit .git/hooks/pre-commit
-	@chmod +x .git/hooks/pre-commit
+	@test -f hooks/pre-commit && \
+		rm -f .git/hooks/pre-commit && \
+		printf '#!/bin/sh\nexec bash hooks/pre-commit\n' > .git/hooks/pre-commit && \
+		chmod +x .git/hooks/pre-commit || true
+	@test -f hooks/commit-msg && \
+		rm -f .git/hooks/commit-msg && \
+		printf '#!/bin/sh\nexec bash hooks/commit-msg "$$@"\n' > .git/hooks/commit-msg && \
+		chmod +x .git/hooks/commit-msg || true
 
 
 .PHONY: test
@@ -78,27 +89,105 @@ fmt: format
 format:  ## Use terraform fmt to format all files in the repo
 	@echo "Formatting terraform files"
 	terraform fmt -recursive
-	black tests scripts
-
-define BROWSER_PYSCRIPT
-import os, webbrowser, sys
-
-from urllib.request import pathname2url
-
-webbrowser.open("file://" + pathname2url(os.path.abspath(sys.argv[1])))
-endef
-export BROWSER_PYSCRIPT
-
-BROWSER := python -c "$$BROWSER_PYSCRIPT"
+	black tests scripts docs/assets
 
 .PHONY: docs
-docs: ## generate Sphinx HTML documentation, including API docs
-	$(MAKE) -C docs clean
-	$(MAKE) -C docs html
-	$(BROWSER) docs/_build/html/index.html
+docs: ## Build the documentation site into site/, failing on any warning
+	mkdocs build --strict
 
 .PHONY: lint
 lint:  ## Lint the module
 	@echo "Check code style"
-	black --check tests scripts
-	terraform fmt -check
+	black --check tests scripts docs/assets
+	terraform fmt -check -recursive
+	python docs/assets/architecture.py --check
+
+# Internal function to handle version release
+# Args: $(1) = major|minor|patch
+define do_release
+	@echo "Checking if git-cliff is installed..."
+	@command -v git-cliff >/dev/null 2>&1 || { \
+		echo ""; \
+		echo "Error: git-cliff is not installed."; \
+		echo ""; \
+		echo "Please install it using one of the following methods:"; \
+		echo ""; \
+		echo "  Cargo (Rust):"; \
+		echo "    cargo install git-cliff"; \
+		echo ""; \
+		echo "  Arch Linux:"; \
+		echo "    pacman -S git-cliff"; \
+		echo ""; \
+		echo "  Homebrew (macOS/Linux):"; \
+		echo "    brew install git-cliff"; \
+		echo ""; \
+		echo "  From binary (Linux/macOS/Windows):"; \
+		echo "    https://github.com/orhun/git-cliff/releases"; \
+		echo ""; \
+		echo "For more installation options, see: https://git-cliff.org/docs/installation"; \
+		echo ""; \
+		exit 1; \
+	}
+	@echo "Checking if bumpversion is installed..."
+	@command -v bumpversion >/dev/null 2>&1 || { \
+		echo ""; \
+		echo "Error: bumpversion is not installed."; \
+		echo ""; \
+		echo "Please install it using:"; \
+		echo "  make bootstrap"; \
+		echo ""; \
+		exit 1; \
+	}
+	@BRANCH=$$(git rev-parse --abbrev-ref HEAD); \
+	if [ "$$BRANCH" != "main" ]; then \
+		echo "Error: You must be on the 'main' branch to release."; \
+		echo "Current branch: $$BRANCH"; \
+		exit 1; \
+	fi; \
+	CURRENT=$$(grep ^current_version .bumpversion.cfg | head -1 | cut -d= -f2 | tr -d ' '); \
+	echo "Current version: $$CURRENT"; \
+	MAJOR=$$(echo $$CURRENT | cut -d. -f1); \
+	MINOR=$$(echo $$CURRENT | cut -d. -f2); \
+	PATCH=$$(echo $$CURRENT | cut -d. -f3); \
+	if [ "$(1)" = "major" ]; then \
+		NEW_VERSION=$$((MAJOR + 1)).0.0; \
+	elif [ "$(1)" = "minor" ]; then \
+		NEW_VERSION=$$MAJOR.$$((MINOR + 1)).0; \
+	elif [ "$(1)" = "patch" ]; then \
+		NEW_VERSION=$$MAJOR.$$MINOR.$$((PATCH + 1)); \
+	fi; \
+	echo "New version will be: $$NEW_VERSION"; \
+	printf "Continue? (y/n) "; \
+	read -r REPLY; \
+	case "$$REPLY" in \
+		[Yy]|[Yy][Ee][Ss]) \
+			echo "Updating CHANGELOG.md with git-cliff..."; \
+			git cliff --unreleased --tag $$NEW_VERSION --prepend CHANGELOG.md; \
+			git add CHANGELOG.md; \
+			git commit -m "chore: update CHANGELOG for $$NEW_VERSION"; \
+			echo "Bumping version with bumpversion..."; \
+			bumpversion --new-version $$NEW_VERSION \
+				--message "chore: bump version to {new_version}" patch; \
+			echo ""; \
+			echo "Released version $$NEW_VERSION"; \
+			echo ""; \
+			echo "Next steps:"; \
+			echo "  git push && git push --tags"; \
+			;; \
+		*) \
+			echo "Release cancelled"; \
+			;; \
+	esac
+endef
+
+.PHONY: release-patch
+release-patch: ## Release a patch version (x.x.PATCH)
+	$(call do_release,patch)
+
+.PHONY: release-minor
+release-minor: ## Release a minor version (x.MINOR.0)
+	$(call do_release,minor)
+
+.PHONY: release-major
+release-major: ## Release a major version (MAJOR.0.0)
+	$(call do_release,major)
