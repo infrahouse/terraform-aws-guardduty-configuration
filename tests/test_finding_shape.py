@@ -22,6 +22,7 @@ from scripts.check_finding_shape import (
 )
 from tests.conftest import TERRAFORM_ROOT_DIR
 from tests.finding_shape import (
+    AGENT_ADDON,
     AGENT_DAEMONSET,
     LOG,
     WORKLOAD_CONTAINER,
@@ -167,7 +168,7 @@ def test_finding_shape(
                 evidence.record_timing("cluster_covered", Evidence.now())
                 evidence.write("guardduty-coverage.json", resource)
                 addon = eks_client.describe_addon(
-                    clusterName=cluster_name, addonName=AGENT_DAEMONSET
+                    clusterName=cluster_name, addonName=AGENT_ADDON
                 )["addon"]
                 evidence.record(
                     "guardduty_agent",

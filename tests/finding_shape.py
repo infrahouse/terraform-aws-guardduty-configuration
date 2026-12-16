@@ -40,8 +40,10 @@ WORKLOAD_CONTAINER = "resolver"
 WORKLOAD_IMAGE = "public.ecr.aws/docker/library/busybox:1.37.0"
 RESOLVE_INTERVAL = 10
 
-# The security agent's DaemonSet, as GuardDuty's EKS add-on names it:
+# GuardDuty's EKS add-on, and the security agent's DaemonSet it runs:
+# https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
 # https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
+AGENT_ADDON = "aws-guardduty-agent"
 AGENT_DAEMONSET = "aws-guardduty-agent"
 
 # An EKS token is a presigned STS GetCallerIdentity URL; EKS accepts it for up to 15 minutes.
