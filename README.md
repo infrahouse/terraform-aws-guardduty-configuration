@@ -10,7 +10,10 @@ The module configures AWS GuardDuty threat detection service in a single region 
   - EBS malware protection
   - RDS login events tracking
   - Lambda network logs analysis
-  - Runtime monitoring with EC2 agent management
+  - Runtime monitoring, with GuardDuty managing its security agent on EC2 instances (on by default), on EKS clusters
+    and on ECS Fargate tasks (off by default)
+  - EKS audit logs (EKS Protection), if you set `enable_eks_audit_logs`
+- **Finding publishing frequency**: How often updates of a finding reach the notifications, if you set it
 - **Automated Notifications**: Sets up CloudWatch Events and SNS to send email alerts for GuardDuty findings
 - **Customizable Tags**: Apply custom tags to all created resources
 
@@ -25,58 +28,100 @@ module "guard_duty" {
 }
 ```
 
-## Testing
+Every input added after release 0.3.0 defaults to what 0.3.0 did: a root on 0.3.0 that upgrades and sets no new input
+plans no change. [docs/configuration.md](docs/configuration.md) explains each input.
 
-The test is manual: `make test`, which CI runs, does nothing. The module creates a GuardDuty detector, and an account
-can have only one per region. InfraHouse's CI test account is in an AWS Organization whose GuardDuty administrator
-already owns a detector in every region the account may use, so the test can't run there.
+### Kubernetes on EC2
 
-CI still runs `make lint` and the Checkov scan on every pull request. Run the test yourself before a release, and
-after any change to a `.tf` file.
+For EKS clusters whose nodes are EC2 instances: GuardDuty analyzes the clusters' audit logs, and installs and updates
+its security agent on every cluster as an EKS add-on.
 
-### Where to run it
+```hcl
+module "guard_duty" {
+  source  = "infrahouse/guardduty-configuration/aws"
+  version = "0.3.0"
 
-In an AWS account and region with no GuardDuty detector. Don't use an account whose GuardDuty an organization
-administrator manages: the apply fails with "a detector already exists for the current account". The test destroys
-the detector at the end, so GuardDuty stops in that region until something enables it again. Use an account where
-that's acceptable.
+  notifications_email = "dev@infrahouse.com"
 
-Run every command below with the same credentials and region, so that `make` and the `aws` commands act in the same
-account. The simplest way is an AWS CLI profile for a role there that may manage GuardDuty, EventBridge, SNS and IAM,
-with `TEST_ROLE=` (empty), so the test uses that profile too:
+  enable_eks_audit_logs       = true
+  enable_eks_addon_management = true
 
-```bash
-export AWS_PROFILE=guardduty-tester
-aws guardduty list-detectors --region us-east-2 --query DetectorIds --output text
+  # Optional: send updates of a finding every 15 minutes instead of every 6 hours.
+  finding_publishing_frequency = "FIFTEEN_MINUTES"
+}
 ```
 
-The second command must print nothing. If you pass `TEST_ROLE=<role ARN>` instead, the test assumes that role from
-your current credentials: then run the `aws` commands as that role as well, or they check another account.
+Read [docs/kubernetes.md](docs/kubernetes.md) before you turn the add-on on. In short, from AWS's documentation:
 
-### Run it
+- GuardDuty deploys its agent to every EKS cluster in the account and Region, new ones included, as the EKS add-on
+  `aws-guardduty-agent`, and Amazon EKS deploys it to the cluster's nodes
+  ([Deploying the security agent to Amazon EKS][gd-eks-agent]).
+  It runs as the DaemonSet `aws-guardduty-agent`, by default with requests of 200m CPU and 256Mi memory
+  ([Configure EKS add-on parameters][gd-eks-addon-parameters]).
+- GuardDuty creates a VPC endpoint and a security group for the agent, and deletes them only after Runtime Monitoring
+  is disabled
+  ([Using IaC with automated agents][gd-iac]).
+  Until then they keep the VPC's subnets from being destroyed: disable Runtime Monitoring before you destroy a VPC it
+  used, or destroy the VPC with hashicorp/aws 6.43.0 or later, which removes them itself.
+- To leave a cluster out, tag it `GuardDutyManaged = false` before you turn the add-on on. To monitor only chosen
+  clusters, leave `enable_eks_addon_management` off and tag those clusters `GuardDutyManaged = true`
+  ([Managing security agent automatically for Amazon EKS resources][gd-eks-tags]).
+
+[gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
+[gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
+[gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
+[gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
+
+## Testing
+
+The test runs in CI on every pull request: CI runs `make test`, the same as `make test-clean`. It runs in
+InfraHouse's standalone test account, an AWS account outside InfraHouse's organization, so no organization's GuardDuty
+administrator owns a detector there. `TEST_ROLE` in the Makefile names the account's tester role. The test assumes it
+from CI's role, so its session lasts one hour at most; no single Terraform run in the test takes that long.
+
+For each configuration in `tests/test_module.py` (`defaults`, `kubernetes` and `inverted`) and each provider major
+(`~> 5.62` and `~> 6.0`), one after another, the test:
+
+1. checks that the Region has no GuardDuty detector;
+2. applies `test_data/guardduty-configuration`;
+3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
+   Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
+4. destroys it, and checks that the Region has no detector left.
+
+Then it checks that an invalid `finding_publishing_frequency` fails at plan.
+
+GuardDuty allows one detector per account and Region, so:
+
+- Don't run the test while CI's test runs in the same account and Region.
+- Never interrupt a running test: an interrupted teardown leaves the detector behind, and the next run fails on it. To
+  remove what a test left, run `terraform destroy -var-file=terraform.tfvars` in `test_data/guardduty-configuration`,
+  with the credentials the test used.
+
+### Run it yourself
+
+With credentials that may assume `TEST_ROLE`:
 
 ```bash
 make bootstrap
-make test-clean TEST_REGION=us-east-2 TEST_ROLE=
+make test-clean
 ```
-
-The test applies `test_data/` with AWS provider 5 and then 6, and destroys everything after each.
 
 ### Check that a finding reaches the email
 
-The test only applies and destroys. To check the notification path end to end, keep the resources, use an address you
-can read, and send a sample finding, with the same `AWS_PROFILE` as above:
+The test doesn't check the notification path. To check it end to end, keep one configuration's resources, use an
+address you can read, and send a sample finding:
 
 ```bash
 export TF_VAR_notifications_email=you@example.com
-make test-keep TEST_REGION=us-east-2 TEST_ROLE=
+pytest -xvvs --aws-region=us-west-2 --test-role-arn=<TEST_ROLE> --keep-after -k "defaults and aws-6" \
+  tests/test_module.py
 ```
 
 1. Confirm the subscription: SNS sends "AWS Notification - Subscription Confirmation" to that address.
-2. Send a sample finding:
+2. Send a sample finding, with credentials for the test account (for example, as `TEST_ROLE`):
    ```bash
-   DETECTOR_ID=$(aws guardduty list-detectors --region us-east-2 --query 'DetectorIds[0]' --output text)
-   aws guardduty create-sample-findings --region us-east-2 --detector-id "$DETECTOR_ID" \
+   DETECTOR_ID=$(aws guardduty list-detectors --region us-west-2 --query 'DetectorIds[0]' --output text)
+   aws guardduty create-sample-findings --region us-west-2 --detector-id "$DETECTOR_ID" \
      --finding-types Recon:EC2/PortProbeUnprotectedPort
    ```
 3. The finding arrives by email within a few minutes. If it doesn't, the `GuardDutyFindings` rule's

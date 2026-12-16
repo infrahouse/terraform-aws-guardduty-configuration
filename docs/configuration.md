@@ -1,0 +1,61 @@
+# Configuration
+
+The module manages one GuardDuty detector, in the provider's Region. Besides `notifications_email` and `tags`, its
+inputs choose what the detector monitors. Every input added after release 0.3.0 defaults to what 0.3.0 did, so a
+root on 0.3.0 that upgrades and sets no new input plans no change.
+
+| Input | Default | GuardDuty setting |
+|-------|---------|-------------------|
+| `enable_eks_audit_logs` | `null` | Feature `EKS_AUDIT_LOGS` |
+| `enable_eks_addon_management` | `false` | `RUNTIME_MONITORING`'s `EKS_ADDON_MANAGEMENT` |
+| `enable_ec2_agent_management` | `true` | `RUNTIME_MONITORING`'s `EC2_AGENT_MANAGEMENT` |
+| `enable_ecs_fargate_agent_management` | `false` | `RUNTIME_MONITORING`'s `ECS_FARGATE_AGENT_MANAGEMENT` |
+| `finding_publishing_frequency` | `null` | The detector's `FindingPublishingFrequency` |
+
+The module always enables `S3_DATA_EVENTS`, `EBS_MALWARE_PROTECTION`, `RDS_LOGIN_EVENTS`, `LAMBDA_NETWORK_LOGS` and
+`RUNTIME_MONITORING`. GuardDuty sets the features the module doesn't declare.
+
+## `enable_eks_audit_logs`
+
+EKS Protection: GuardDuty analyzes the audit logs of the account's EKS clusters ([EKS Protection][gd-eks-protection]).
+
+- `null`, the default, leaves the feature as GuardDuty sets it, as release 0.3.0 did: it didn't declare the feature.
+  GuardDuty enables it on a new detector. The detectors 0.3.0 created in InfraHouse's test account had it enabled, and
+  AWS says GuardDuty enables EKS Protection when it is enabled in a Region for the first time
+  ([EKS Protection][gd-eks-protection]).
+- `true` or `false` sets it.
+- Setting `null` again after `true` or `false` stops managing it, and leaves the last status in place: removing a
+  detector feature from Terraform changes nothing in GuardDuty.
+
+## Runtime Monitoring's agents
+
+Runtime Monitoring is always enabled. These three inputs decide, for each kind of resource, whether GuardDuty installs
+and updates its security agent itself. A resource tagged `GuardDutyManaged = false` is left out; with an input off,
+GuardDuty manages the agent only on the resources tagged `GuardDutyManaged = true`.
+
+- `enable_eks_addon_management`: the EKS add-on `aws-guardduty-agent`, on every EKS cluster
+  ([Deploying the security agent to Amazon EKS][gd-eks-agent]). Read [Kubernetes](kubernetes.md) before you turn it
+  on.
+- `enable_ec2_agent_management`: the agent on the account's SSM-managed EC2 instances, through an SSM association
+  ([Deploying the security agent to Amazon EC2][gd-ec2-agent]).
+- `enable_ecs_fargate_agent_management`: a sidecar container with the agent in each new Fargate task of the account's
+  ECS clusters ([Deploying the security agent to Amazon ECS on Fargate][gd-fargate-agent]).
+
+Turning an input off doesn't remove agents already installed
+([Disabling, uninstalling, and resource cleanup][gd-cleanup]).
+
+## `finding_publishing_frequency`
+
+GuardDuty sends a new finding to EventBridge, and so to the module's notifications, in near real time. It gathers the
+later occurrences of a finding and sends them every six hours by default, or every 15 minutes or every hour
+([EventBridge notification frequency][gd-frequency]).
+
+- `null`, the default, leaves the frequency as GuardDuty sets it: `SIX_HOURS` on a new detector.
+- `FIFTEEN_MINUTES`, `ONE_HOUR` or `SIX_HOURS` sets it. Any other value fails at plan.
+
+[gd-eks-protection]: https://docs.aws.amazon.com/guardduty/latest/ug/kubernetes-protection.html
+[gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
+[gd-ec2-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-ec2.html
+[gd-fargate-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-ecs-fargate.html
+[gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
+[gd-frequency]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
