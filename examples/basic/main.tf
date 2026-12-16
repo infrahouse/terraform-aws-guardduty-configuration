@@ -15,5 +15,5 @@ provider "aws" {
 # GuardDuty in one account and Region, with the module's defaults.
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 }

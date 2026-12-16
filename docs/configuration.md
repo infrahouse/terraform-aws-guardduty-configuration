@@ -33,7 +33,7 @@ A call that sets every input:
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   # EKS Protection: GuardDuty analyzes the audit logs of the account's EKS clusters.
   enable_eks_audit_logs = true

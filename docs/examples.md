@@ -11,7 +11,7 @@ creates, what it needs, how to apply it and how to remove it. The test suite run
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 }
 ```
 
@@ -26,7 +26,7 @@ finding publishing frequency stay as GuardDuty sets them on a new detector: enab
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   enable_eks_audit_logs       = true
   enable_eks_addon_management = true
@@ -67,7 +67,7 @@ Leave `enable_eks_addon_management` at its default, `false`, and tag each cluste
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   # enable_eks_addon_management stays at its default, false.
 }
@@ -89,7 +89,7 @@ off, GuardDuty manages the agent only on the resources tagged so
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   enable_ec2_agent_management = false
 }
@@ -103,7 +103,7 @@ clusters tagged `GuardDutyManaged = false` ([Runtime Monitoring's agents](config
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   enable_ecs_fargate_agent_management = true
 }
@@ -122,7 +122,7 @@ provider "aws" {
 
 module "guard_duty_us_east_1" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   providers = {
     aws = aws.us_east_1
@@ -137,7 +137,7 @@ module "guard_duty_us_east_1" {
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   tags = {
     environment = "production"

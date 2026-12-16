@@ -20,7 +20,7 @@ For EKS clusters whose nodes are EC2 instances:
 ```hcl
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   enable_eks_audit_logs       = true
   enable_eks_addon_management = true

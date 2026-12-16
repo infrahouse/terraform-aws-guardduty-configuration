@@ -42,7 +42,7 @@ provider "aws" {
 
 module "guard_duty" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 }
 
 output "detector_id" {
@@ -107,7 +107,7 @@ provider "aws" {
 
 module "guard_duty_us_east_1" {
   source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
-  version = "0.3.0"
+  version = "0.4.0"
 
   providers = {
     aws = aws.us_east_1
