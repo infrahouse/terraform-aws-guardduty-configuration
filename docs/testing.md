@@ -22,6 +22,10 @@ builds nothing in AWS, and a failure in `tests/test_module.py` builds no cluster
     - `tests/test_examples.py`: each example of examples/ pins the current version, and passes
       `terraform init -backend=false` and `terraform validate` against the checkout, with no AWS credentials.
       `terraform init` downloads hashicorp/aws.
+    - `tests/test_install_hooks.py`: `make install-hooks`, run in a new Git repository with this Makefile and
+      hooks/, installs both hooks as regular files, also where each hook is a symlink to hooks/, as an older
+      `install-hooks` left pre-commit, and leaves hooks/ unchanged. The symlink case skips where the test can't create
+      a symlink.
 2. `tests/test_module.py`. For each configuration (`defaults`, `kubernetes` and `inverted`) and each hashicorp/aws
    version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one after another, the test:
     1. checks that the Region has no GuardDuty detector;
@@ -86,11 +90,12 @@ make bootstrap
 make test-clean
 ```
 
-The unit tests alone need no AWS credentials, only Terraform and network access for `terraform init`:
+The unit tests alone need no AWS credentials, only Terraform and network access for `terraform init`, and Git and
+make for `tests/test_install_hooks.py`:
 
 ```bash
 pytest tests/test_check_finding_shape.py tests/test_module_source.py tests/test_architecture_diagram.py \
-  tests/test_examples.py
+  tests/test_examples.py tests/test_install_hooks.py
 ```
 
 `make test-evidence` runs the check's unit tests and the finding-shape test for evidence: it also waits for the
