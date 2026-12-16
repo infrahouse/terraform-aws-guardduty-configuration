@@ -59,11 +59,11 @@ of events. While both run, it may report duplicate findings
 
 ## What the runtime finding names
 
-GuardDuty's finding from DNS logs, `Backdoor:EC2/C&CActivity.B!DNS`, names the EC2 instance that sent the DNS request.
-On a node that runs many pods, that doesn't say which pod sent it. With Runtime Monitoring's agent on the node,
-GuardDuty reports `Backdoor:Runtime/C&CActivity.B!DNS` when a process queries a domain associated with a known command
-and control server, and names `guarddutyc2activityb.com` as the domain to test it with
-([Runtime Monitoring finding types][gd-runtime-findings]). A Runtime Monitoring finding may carry the Kubernetes
+GuardDuty's finding from DNS logs, `Backdoor:EC2/C&CActivity.B!DNS`, names the EC2 instance that queried the domain
+([EC2 finding types][gd-ec2-findings]). On a node that runs many pods, that doesn't say which pod sent it. With
+Runtime Monitoring's agent on the node, GuardDuty reports `Backdoor:Runtime/C&CActivity.B!DNS` when a process queries a
+domain associated with a known command and control server, and names `guarddutyc2activityb.com` as the domain to test
+it with ([Runtime Monitoring finding types][gd-runtime-findings]). A Runtime Monitoring finding may carry the Kubernetes
 workload's name, type and namespace, the container's name and image, and the process's name, executable path and ID
 ([Finding details][gd-finding-details]).
 
@@ -99,9 +99,10 @@ Also observed in that finding:
 
 The instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, came too, in two runs on 2026-12-16: about 3 minutes
 after the pod's first request, once before the runtime finding and once after it. Both times it named the node that
-ran both CoreDNS pods, not the pod's node. The pod's request went to CoreDNS, and CoreDNS forwarded it to the VPC's
-resolver, whose DNS logs this finding comes from. On a cluster, that finding can name a node where the workload doesn't
-run.
+ran both CoreDNS pods, not the pod's node. CoreDNS resolves names for the cluster's pods
+([Manage CoreDNS][eks-coredns]), so the likely explanation, which the runs didn't show, is that CoreDNS passed the pod's
+request on from its own node, and the DNS logs saw it come from there. On a cluster, that finding can name a node where
+the workload doesn't run.
 
 ### As the new Security Hub returns it
 
@@ -126,8 +127,9 @@ test, with the new Security Hub turned on in the account and Region, `GetFinding
 
 ### Check it in your account
 
-1. With kubectl pointed at a cluster that GuardDuty's runtime coverage shows as healthy, resolve the test domain from a
-   pod. This pod resolves it every 10 seconds for 15 minutes, then deletes itself:
+1. With kubectl pointed at a cluster whose coverage status is Healthy in GuardDuty's console (Runtime Monitoring, EKS
+   clusters runtime coverage: [Reviewing coverage statistics][gd-eks-coverage]), resolve the test domain from a pod.
+   This pod resolves it every 10 seconds for 15 minutes, then deletes itself:
 
     ```bash
     kubectl run guardduty-c2-test --rm -i --restart=Never --image=public.ecr.aws/docker/library/busybox:1.37.0 \
@@ -144,7 +146,8 @@ test, with the new Security Hub turned on in the account and Region, `GetFinding
 The check reads the newest `Backdoor:Runtime/C&CActivity.B!DNS` finding for the domain through GuardDuty's API, and
 prints the first table above for it. It needs `guardduty:ListDetectors`, `guardduty:ListFindings` and
 `guardduty:GetFindings`. It exits with 0 when the finding names every field of that table, 1 when it lacks one, 3 when
-the Region has no such finding, and 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain.
+the Region has no such finding, 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain, and 5 when
+AWS answers with an error, such as missing credentials or a denied call.
 
 ## Limit the agent to chosen clusters
 
@@ -208,6 +211,9 @@ doesn't say that deleting the detector, which is what destroying this module doe
 [gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
 [gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
 [gd-runtime-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/findings-runtime-monitoring.html
+[gd-ec2-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-ec2.html
+[gd-eks-coverage]: https://docs.aws.amazon.com/guardduty/latest/ug/eks-runtime-monitoring-coverage.html
+[eks-coredns]: https://docs.aws.amazon.com/eks/latest/userguide/managing-coredns.html
 [gd-finding-details]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings-summary.html
 [sh-what-is]: https://docs.aws.amazon.com/securityhub/latest/userguide/what-is-securityhub-v2.html
 [repository]: https://github.com/infrahouse/terraform-aws-guardduty-configuration
