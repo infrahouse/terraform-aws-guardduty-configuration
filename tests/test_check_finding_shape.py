@@ -1,0 +1,543 @@
+"""
+Unit tests of the finding-shape check, ``scripts/check_finding_shape.py``. They need no AWS: a fake
+GuardDuty client holds the findings.
+"""
+
+import copy
+import json
+from typing import Any, Dict, Iterator, List, Optional, Sequence
+
+import pytest
+
+from scripts import check_finding_shape
+from scripts.check_finding_shape import (
+    INSTANCE_FINDING_TYPE,
+    REQUIRED_FIELDS,
+    RUNTIME_FINDING_TYPE,
+    TEST_DOMAIN,
+    FindingShape,
+    FindingShapeCheck,
+    InstanceOnlyFindingError,
+    MissingFieldsError,
+    NoRuntimeFindingError,
+)
+
+REGION = "us-west-2"
+CLUSTER = "pytest-eks-0a1b2c3d"
+INSTANCE_ID = "i-0123456789abcdef0"
+IMAGE = "public.ecr.aws/docker/library/busybox:1.37.0"
+
+# Where each required field sits in the findings below, as GetFindings returns them.
+FIELD_PATHS = {
+    "cluster": ["Resource.EksClusterDetails.Name"],
+    "node": ["Resource.InstanceDetails.InstanceId"],
+    "workload name": ["Resource.KubernetesDetails.KubernetesWorkloadDetails.Name"],
+    "workload namespace": [
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Namespace"
+    ],
+    "workload type": ["Resource.KubernetesDetails.KubernetesWorkloadDetails.Type"],
+    "container name": [
+        "Resource.ContainerDetails.Name",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Name",
+    ],
+    "container image": [
+        "Resource.ContainerDetails.Image",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Image",
+    ],
+    "process name": ["Service.RuntimeDetails.Process.Name"],
+    "process executable path": ["Service.RuntimeDetails.Process.ExecutablePath"],
+    "process PID": ["Service.RuntimeDetails.Process.Pid"],
+    "domain": ["Service.Action.DnsRequestAction.Domain"],
+}
+
+
+def runtime_finding(
+    finding_id: str = "runtime-1",
+    updated_at: str = "2026-12-15T10:05:00.000Z",
+    cluster: str = CLUSTER,
+    domain: str = TEST_DOMAIN,
+) -> Dict[str, Any]:
+    """
+    A ``Backdoor:Runtime/C&CActivity.B!DNS`` finding that names every field, as GetFindings
+    returns it.
+
+    :param finding_id: The finding's ID.
+    :param updated_at: When GuardDuty last updated it.
+    :param cluster: The EKS cluster it names.
+    :param domain: The domain the process resolved.
+    :return: The finding.
+    """
+    container = {"Name": "resolver", "Image": IMAGE}
+    return {
+        "Id": finding_id,
+        "Type": RUNTIME_FINDING_TYPE,
+        "Region": REGION,
+        "CreatedAt": "2026-12-15T10:00:00.000Z",
+        "UpdatedAt": updated_at,
+        "Resource": {
+            "ResourceType": "EKSCluster",
+            "EksClusterDetails": {"Name": cluster},
+            "InstanceDetails": {"InstanceId": INSTANCE_ID, "InstanceType": "t3.medium"},
+            "KubernetesDetails": {
+                "KubernetesWorkloadDetails": {
+                    "Name": "c2-dns",
+                    "Namespace": "finding-shape",
+                    "Type": "deployments",
+                    "Containers": [dict(container)],
+                }
+            },
+            "ContainerDetails": dict(container, Id="0123abcd"),
+        },
+        "Service": {
+            "Action": {
+                "ActionType": "DNS_REQUEST",
+                "DnsRequestAction": {"Domain": domain, "Protocol": "UDP"},
+            },
+            "RuntimeDetails": {
+                "Process": {
+                    "Name": "nslookup",
+                    "ExecutablePath": "/bin/busybox",
+                    "Pid": 4242,
+                }
+            },
+            "AdditionalInfo": {"Value": "{}", "Type": "default"},
+        },
+    }
+
+
+def instance_finding(
+    finding_id: str = "instance-1", domain: str = TEST_DOMAIN
+) -> Dict[str, Any]:
+    """
+    A ``Backdoor:EC2/C&CActivity.B!DNS`` finding: it names the EC2 instance and nothing below it.
+
+    :param finding_id: The finding's ID.
+    :param domain: The domain the instance resolved.
+    :return: The finding.
+    """
+    return {
+        "Id": finding_id,
+        "Type": INSTANCE_FINDING_TYPE,
+        "Region": REGION,
+        "CreatedAt": "2026-12-15T10:30:00.000Z",
+        "UpdatedAt": "2026-12-15T10:30:00.000Z",
+        "Resource": {
+            "ResourceType": "Instance",
+            "InstanceDetails": {"InstanceId": INSTANCE_ID},
+        },
+        "Service": {
+            "Action": {
+                "ActionType": "DNS_REQUEST",
+                "DnsRequestAction": {"Domain": domain, "Protocol": "UDP"},
+            },
+            "AdditionalInfo": {"Value": "{}", "Type": "default"},
+        },
+    }
+
+
+def without(finding: Dict[str, Any], paths: Sequence[str]) -> Dict[str, Any]:
+    """
+    A copy of a finding without the members at the given paths.
+
+    :param finding: The finding.
+    :param paths: Dotted paths, as :data:`FIELD_PATHS` writes them.
+    :return: The copy.
+    """
+    copied = copy.deepcopy(finding)
+    for path in paths:
+        parent: Any = copied
+        names = path.replace("[0]", ".0").split(".")
+        for name in names[:-1]:
+            parent = parent[int(name)] if name.isdigit() else parent[name]
+        del parent[names[-1]]
+    return copied
+
+
+class FakePaginator:
+    """
+    A boto3 paginator over pages that are already known.
+    """
+
+    def __init__(self, pages: List[Dict[str, Any]]):
+        """
+        :param pages: The pages it returns.
+        """
+        self._pages = pages
+
+    def paginate(self, **_: Any) -> Iterator[Dict[str, Any]]:
+        """
+        :return: The pages.
+        """
+        return iter(self._pages)
+
+
+class FakeGuardDuty:
+    """
+    A boto3 GuardDuty client of one Region, with the findings it is given.
+    """
+
+    def __init__(
+        self,
+        findings: List[Dict[str, Any]],
+        detector_ids: Sequence[str] = ("detector-1",),
+        page_size: int = 2,
+    ):
+        """
+        :param findings: The Region's findings.
+        :param detector_ids: The Region's detectors; empty for a Region without one.
+        :param page_size: How many finding IDs a page of ListFindings holds, so tests page.
+        """
+        self._findings = {finding["Id"]: finding for finding in findings}
+        self._detector_ids = list(detector_ids)
+        self._page_size = page_size
+        self.list_findings_criteria: List[Dict[str, Any]] = []
+
+    def get_paginator(self, operation: str) -> Any:
+        """
+        :param operation: ``list_detectors`` or ``list_findings``.
+        :return: A paginator for it.
+        """
+        if operation == "list_detectors":
+            return FakePaginator([{"DetectorIds": self._detector_ids}])
+        return self
+
+    def paginate(
+        self,
+        DetectorId: str,
+        FindingCriteria: Dict[str, Any],
+        SortCriteria: Dict[str, str],
+    ) -> Iterator[Dict[str, Any]]:
+        """
+        ListFindings, filtered by type and sorted by ``updatedAt``, newest first.
+
+        :return: Pages of finding IDs.
+        """
+        assert DetectorId in self._detector_ids
+        assert SortCriteria == {"AttributeName": "updatedAt", "OrderBy": "DESC"}
+        self.list_findings_criteria.append(FindingCriteria)
+        types = FindingCriteria["Criterion"]["type"]["Equals"]
+        ids = [
+            finding["Id"]
+            for finding in sorted(
+                self._findings.values(), key=lambda f: f["UpdatedAt"], reverse=True
+            )
+            if finding["Type"] in types
+        ]
+        for start in range(0, len(ids), self._page_size):
+            yield {"FindingIds": ids[start : start + self._page_size]}
+
+    def get_findings(self, DetectorId: str, FindingIds: List[str]) -> Dict[str, Any]:
+        """
+        GetFindings: the findings, in no particular order.
+
+        :return: The response.
+        """
+        assert DetectorId in self._detector_ids
+        assert len(FindingIds) <= 50
+        return {"Findings": [self._findings[i] for i in reversed(FindingIds)]}
+
+
+def check(findings: List[Dict[str, Any]], **kwargs: Any) -> FindingShape:
+    """
+    Run the check on a Region with the given findings.
+
+    :param findings: The Region's findings.
+    :param kwargs: More arguments of :class:`FindingShapeCheck`.
+    :return: The shape of the finding it checked.
+    """
+    return FindingShapeCheck(FakeGuardDuty(findings), REGION, **kwargs).run()
+
+
+def test_required_fields_are_the_fields_of_this_test() -> None:
+    """
+    The check requires exactly the fields IH-235 names, at the members these tests put them.
+    """
+    assert {field.label: list(field.paths) for field in REQUIRED_FIELDS} == FIELD_PATHS
+
+
+def test_complete_finding_passes(capsys: pytest.CaptureFixture) -> None:
+    """
+    A runtime finding that names every field passes, and the check prints every field's value.
+    """
+    shape = check([runtime_finding()])
+
+    assert shape.finding_id == "runtime-1"
+    assert shape.missing == []
+    values = {value.field.label: value.value for value in shape.values}
+    assert values == {
+        "cluster": CLUSTER,
+        "node": INSTANCE_ID,
+        "workload name": "c2-dns",
+        "workload namespace": "finding-shape",
+        "workload type": "deployments",
+        "container name": "resolver",
+        "container image": IMAGE,
+        "process name": "nslookup",
+        "process executable path": "/bin/busybox",
+        "process PID": 4242,
+        "domain": TEST_DOMAIN,
+    }
+    output = capsys.readouterr().out
+    assert "runtime-1" in output
+    for value in values.values():
+        assert str(value) in output
+
+
+def test_table_has_field_path_and_value() -> None:
+    """
+    The table has one row per field: the field, where the finding holds it, and its value.
+    """
+    table = FindingShape(runtime_finding()).table().splitlines()
+
+    assert [cell.strip() for cell in table[0].strip("|").split("|")] == [
+        "Field",
+        "Where the finding holds it",
+        "Value",
+    ]
+    rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table[2:]]
+    assert len(rows) == len(REQUIRED_FIELDS)
+    assert ["process PID", "Service.RuntimeDetails.Process.Pid", "4242"] in rows
+    assert ["container name", "Resource.ContainerDetails.Name", "resolver"] in rows
+
+
+@pytest.mark.parametrize(
+    "container_path",
+    [
+        "Resource.ContainerDetails",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers",
+    ],
+)
+def test_container_in_either_member_passes(container_path: str) -> None:
+    """
+    The container is read from ``Resource.ContainerDetails`` or from the workload's
+    ``Containers``, and the table says which one held it.
+    """
+    shape = check([without(runtime_finding(), [container_path])])
+
+    assert shape.missing == []
+    holders = {
+        value.path
+        for value in shape.values
+        if value.field.label.startswith("container")
+    }
+    assert len(holders) == 2
+    assert all(not holder.startswith(container_path) for holder in holders)
+
+
+@pytest.mark.parametrize("label", list(FIELD_PATHS), ids=list(FIELD_PATHS))
+def test_missing_field_fails(label: str) -> None:
+    """
+    A runtime finding without one of the fields fails, and the message names that field and
+    where it was looked for.
+    """
+    finding = without(runtime_finding(), FIELD_PATHS[label])
+
+    with pytest.raises(MissingFieldsError) as error:
+        check([finding])
+
+    message = str(error.value)
+    assert label in message
+    for path in FIELD_PATHS[label]:
+        assert path in message
+    assert error.value.exit_code == 1
+
+
+def test_empty_value_is_missing() -> None:
+    """
+    An empty string names nothing: the field counts as missing.
+    """
+    finding = runtime_finding()
+    finding["Service"]["RuntimeDetails"]["Process"]["ExecutablePath"] = ""
+
+    with pytest.raises(MissingFieldsError) as error:
+        check([finding])
+
+    assert "process executable path" in str(error.value)
+
+
+def test_instance_only_finding_fails() -> None:
+    """
+    When the Region has only the instance-only finding for the domain, the check fails and says
+    so: that finding names the instance and nothing below it.
+    """
+    with pytest.raises(InstanceOnlyFindingError) as error:
+        check([instance_finding()])
+
+    message = str(error.value)
+    assert INSTANCE_FINDING_TYPE in message
+    assert RUNTIME_FINDING_TYPE in message
+    assert INSTANCE_ID in message
+    assert error.value.exit_code == 4
+
+
+def test_runtime_finding_is_checked_when_both_exist() -> None:
+    """
+    When both findings exist, the runtime finding is the one checked, even if the instance-only
+    finding is newer.
+    """
+    shape = check([runtime_finding(), instance_finding()])
+
+    assert shape.finding_id == "runtime-1"
+    assert shape.missing == []
+
+
+def test_no_finding_fails() -> None:
+    """
+    A Region with no runtime finding and no instance-only finding for the domain fails, with a
+    message that names the Region, the finding type and the domain.
+    """
+    with pytest.raises(NoRuntimeFindingError) as error:
+        check([])
+
+    message = str(error.value)
+    assert REGION in message
+    assert RUNTIME_FINDING_TYPE in message
+    assert TEST_DOMAIN in message
+    assert error.value.exit_code == 3
+
+
+def test_no_detector_fails() -> None:
+    """
+    A Region without a GuardDuty detector has no finding, and the message says why.
+    """
+    with pytest.raises(NoRuntimeFindingError) as error:
+        FindingShapeCheck(FakeGuardDuty([], detector_ids=()), REGION).run()
+
+    assert "no GuardDuty detector" in str(error.value)
+
+
+def test_findings_for_another_domain_are_not_checked() -> None:
+    """
+    Findings for another domain are neither checked nor reported as the instance-only finding.
+    """
+    with pytest.raises(NoRuntimeFindingError):
+        check(
+            [
+                runtime_finding(domain="example.com"),
+                instance_finding(domain="example.com"),
+            ]
+        )
+
+
+def test_domain_matches_without_trailing_dot_or_case() -> None:
+    """
+    A domain written as a fully qualified name, or in other case, is the same domain.
+    """
+    shape = check([runtime_finding(domain="GuardDutyC2ActivityB.com.")])
+
+    assert shape.finding_id == "runtime-1"
+
+
+def test_newest_runtime_finding_is_checked() -> None:
+    """
+    Of several runtime findings for the domain, the most recently updated one is checked, even
+    beyond the first page of ListFindings.
+    """
+    older = runtime_finding("runtime-old", updated_at="2026-12-15T09:00:00.000Z")
+    newest = without(
+        runtime_finding("runtime-new", updated_at="2026-12-15T11:00:00.000Z"),
+        FIELD_PATHS["process PID"],
+    )
+    others = [
+        runtime_finding(
+            f"other-{n}", updated_at=f"2026-12-15T10:0{n}:00.000Z", domain="example.com"
+        )
+        for n in range(5)
+    ]
+
+    with pytest.raises(MissingFieldsError) as error:
+        check([older, *others, newest])
+
+    assert "runtime-new" in str(error.value)
+
+
+def test_sample_findings_are_not_checked() -> None:
+    """
+    GuardDuty's sample findings name every field with made-up values: the check skips them.
+    """
+    sample = runtime_finding("sample-1", updated_at="2026-12-15T12:00:00.000Z")
+    sample["Service"]["AdditionalInfo"] = {
+        "Value": json.dumps({"sample": True}),
+        "Type": "default",
+    }
+
+    shape = check([runtime_finding(), sample])
+
+    assert shape.finding_id == "runtime-1"
+
+
+def test_cluster_narrows_the_findings() -> None:
+    """
+    Given a cluster, the check reads the newest runtime finding of that cluster only.
+    """
+    ours = runtime_finding("ours", updated_at="2026-12-15T10:00:00.000Z")
+    theirs = runtime_finding(
+        "theirs", updated_at="2026-12-15T11:00:00.000Z", cluster="another"
+    )
+
+    shape = check([ours, theirs], cluster_name=CLUSTER)
+
+    assert shape.finding_id == "ours"
+
+
+def test_only_finding_types_of_the_check_are_listed() -> None:
+    """
+    The check asks GuardDuty for the two finding types it knows, and for no other.
+    """
+    client = FakeGuardDuty([instance_finding()])
+
+    with pytest.raises(InstanceOnlyFindingError):
+        FindingShapeCheck(client, REGION).run()
+
+    assert [
+        criteria["Criterion"]["type"]["Equals"]
+        for criteria in client.list_findings_criteria
+    ] == [[RUNTIME_FINDING_TYPE], [INSTANCE_FINDING_TYPE]]
+
+
+@pytest.mark.parametrize(
+    "findings, exit_code, message",
+    [
+        ([runtime_finding()], 0, "PASS"),
+        ([without(runtime_finding(), FIELD_PATHS["process PID"])], 1, "process PID"),
+        ([], 3, "has no"),
+        ([instance_finding()], 4, INSTANCE_FINDING_TYPE),
+    ],
+    ids=["passes", "missing-field", "no-finding", "instance-only"],
+)
+def test_command_exit_codes(
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture,
+    findings: List[Dict[str, Any]],
+    exit_code: int,
+    message: str,
+) -> None:
+    """
+    The command exits with 0 when the finding names every field, and with a code of its own,
+    and a message that says which, otherwise.
+    """
+    clients: List[Optional[str]] = []
+
+    def client(service: str, region_name: Optional[str] = None) -> FakeGuardDuty:
+        clients.append(region_name)
+        assert service == "guardduty"
+        return FakeGuardDuty(findings)
+
+    monkeypatch.setattr(check_finding_shape.boto3, "client", client)
+
+    assert check_finding_shape.main(["--region", REGION]) == exit_code
+
+    assert clients == [REGION]
+    output = capsys.readouterr()
+    assert message in output.out + output.err
+
+
+def test_command_requires_a_region(capsys: pytest.CaptureFixture) -> None:
+    """
+    The command needs a Region, and says so.
+    """
+    with pytest.raises(SystemExit) as error:
+        check_finding_shape.main([])
+
+    assert error.value.code == 2
+    assert "--region" in capsys.readouterr().err
