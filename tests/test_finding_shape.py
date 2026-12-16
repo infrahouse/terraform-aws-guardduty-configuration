@@ -143,6 +143,10 @@ def test_finding_shape(
 
                 # 4. GuardDuty covers the cluster.
                 def covered() -> Tuple[Optional[Dict[str, Any]], str]:
+                    """
+                    :return: The cluster's coverage once it is HEALTHY, with the add-on's
+                        version and every node covered, else ``None``; and the state seen.
+                    """
                     resource = guardduty.cluster_coverage(detector_ids[0], cluster_name)
                     if resource is None:
                         return None, "ListCoverage doesn't list the cluster yet"
@@ -202,6 +206,10 @@ def test_finding_shape(
                     findings = GuardDutyFindings(guardduty_client)
 
                     def runtime_finding() -> Tuple[Optional[Dict[str, Any]], str]:
+                        """
+                        :return: The cluster's newest runtime finding for the test domain, or
+                            ``None``; and what was seen.
+                        """
                         finding = findings.newest(
                             RUNTIME_FINDING_TYPE, TEST_DOMAIN, cluster_name=cluster_name
                         )
@@ -266,6 +274,10 @@ def test_finding_shape(
                     ) + timedelta(minutes=instance_finding_wait)
 
                     def instance_finding() -> Tuple[Optional[Dict[str, Any]], str]:
+                        """
+                        :return: The newest instance-only finding for the test domain on any
+                            node of the cluster, or ``None``; and what was seen.
+                        """
                         found = [
                             candidate
                             for candidate in (
@@ -340,6 +352,10 @@ def test_finding_shape(
                     # updates the finding as the requests go on, and the process changes with each
                     # one, so Security Hub's copy is compared with GuardDuty's read at the same time.
                     def in_security_hub() -> Tuple[Optional[Dict[str, Any]], str]:
+                        """
+                        :return: The Security Hub finding that holds GuardDuty's finding ID,
+                            or ``None``; and what was seen.
+                        """
                         found = security_hub.finding_with(finding["Id"])
                         return found, ("found" if found else "not there yet")
 

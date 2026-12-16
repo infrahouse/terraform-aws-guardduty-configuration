@@ -271,12 +271,22 @@ class KubernetesApi:
         self._ca_file: Optional[str] = None
 
     def __enter__(self) -> "KubernetesApi":
+        """
+        Write the cluster's CA certificate to a temporary file, for the requests' TLS checks.
+
+        :return: The API, ready for requests.
+        """
         descriptor, self._ca_file = tempfile.mkstemp(suffix=".pem")
         with os.fdopen(descriptor, "wb") as ca_file:
             ca_file.write(self._certificate)
         return self
 
     def __exit__(self, *_: Any) -> None:
+        """
+        Remove the CA certificate's temporary file.
+
+        :param _: The context's exception, if any; it propagates.
+        """
         if self._ca_file is not None:
             os.remove(self._ca_file)
             self._ca_file = None
@@ -545,6 +555,9 @@ class C2DnsWorkload:
         self._kubernetes.delete(path)
 
         def gone() -> Tuple[Optional[bool], str]:
+            """
+            :return: ``True`` once the namespace is gone, else ``None``; and its phase.
+            """
             namespace = self._kubernetes.get(path)
             if namespace is None:
                 return True, "deleted"
