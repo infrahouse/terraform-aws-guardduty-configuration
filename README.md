@@ -1,58 +1,90 @@
 # terraform-aws-guardduty-configuration
 
-The module configures AWS GuardDuty threat detection service in a single region with comprehensive monitoring
-capabilities.
+Amazon GuardDuty in one AWS account and Region, with Runtime Monitoring and inputs for Kubernetes on EKS.
+
+[![Need Help?](https://img.shields.io/badge/Need%20Help%3F-Contact%20Us-0066CC)](https://infrahouse.com/contact)
+[![Docs](https://img.shields.io/badge/docs-github.io-blue)](https://infrahouse.github.io/terraform-aws-guardduty-configuration/)
+[![Registry](https://img.shields.io/badge/Terraform-Registry-purple?logo=terraform)](https://registry.terraform.io/modules/infrahouse/guardduty-configuration/aws/latest)
+[![Release](https://img.shields.io/github/release/infrahouse/terraform-aws-guardduty-configuration.svg)](https://github.com/infrahouse/terraform-aws-guardduty-configuration/releases/latest)
+[![Amazon GuardDuty](https://img.shields.io/badge/AWS-GuardDuty-orange?logo=amazonaws)](https://aws.amazon.com/guardduty/)
+[![Security](https://img.shields.io/github/actions/workflow/status/infrahouse/terraform-aws-guardduty-configuration/vuln-scanner-pr.yml?label=Security)](https://github.com/infrahouse/terraform-aws-guardduty-configuration/actions/workflows/vuln-scanner-pr.yml)
+[![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
+
+The module creates a GuardDuty detector in the provider's Region, and turns on S3 data events, EBS malware protection,
+RDS login events, Lambda network logs and Runtime Monitoring. Inputs turn on EKS audit logs, choose where GuardDuty
+manages Runtime Monitoring's security agent (EC2 instances, EKS clusters, ECS Fargate tasks), and set how often
+GuardDuty sends updates of a finding.
+
+It exists so that a finding from a pod says which pod it was. GuardDuty's finding from DNS logs,
+`Backdoor:EC2/C&CActivity.B!DNS`, names the EC2 instance that queried the domain ([EC2 finding types][gd-ec2-findings]),
+and one Kubernetes node can run many pods. With Runtime Monitoring's agent on an EKS cluster, GuardDuty's finding names
+the pod, its container and its process, as this repository's test shows ([Kubernetes][kubernetes]).
+
+![Diagram of what the module configures. Your Terraform calls the module in one AWS account and Region. The module
+creates one GuardDuty detector. CloudTrail management events, VPC Flow Logs and DNS query logs are part of every
+detector. The module turns on S3 data events, EBS malware protection, RDS login events and Lambda network logs.
+enable_eks_audit_logs sets EKS audit logs. Runtime Monitoring is always on, and three inputs choose whether GuardDuty
+manages its agent on EC2 instances, EKS clusters and ECS Fargate tasks. Findings go to GuardDuty, EventBridge and
+Security Hub.](docs/assets/architecture.svg)
+
+## Why This Module?
+
+What the module gives you over writing `aws_guardduty_detector` and its `aws_guardduty_detector_feature` resources
+yourself:
+
+- One call turns on the detector, S3 data events, EBS malware protection, RDS login events, Lambda network logs and
+  Runtime Monitoring.
+- An input left at `null` (`enable_eks_audit_logs`, `finding_publishing_frequency`) leaves GuardDuty's own setting
+  alone.
+- It requires hashicorp/aws 6.70 or later, the first release that doesn't plan a change on every run when GuardDuty
+  reports a setting the module doesn't declare, such as `RDS_DATA_RISK` under `RDS_LOGIN_EVENTS`. The tests apply the
+  module with 6.70.0, the oldest provider it allows, and with the latest, and assert that a second plan is empty.
+- Inputs for EKS audit logs and GuardDuty's EKS add-on, with a [page][kubernetes] on what the add-on does to a cluster
+  and how to tear down.
+- On every pull request, a test builds an EKS cluster, makes GuardDuty report from a pod, and asserts that the finding
+  names the pod, its container and its process. [scripts/check_finding_shape.py](scripts/check_finding_shape.py)
+  checks the same in your own account.
+- It creates nothing but GuardDuty resources, and sends no notification.
+
+It is not for GuardDuty across an AWS Organization, with a delegated administrator and member accounts
+([GuardDuty with AWS Organizations][gd-organizations]). The module manages one account's detector, in the provider's
+Region.
 
 ## Features
 
-- **GuardDuty Detector**: Enables AWS GuardDuty with continuous threat detection
-- **Enhanced Protection**: Configures multiple detector features including:
-  - S3 data events monitoring
-  - EBS malware protection
-  - RDS login events tracking
-  - Lambda network logs analysis
-  - Runtime monitoring, with GuardDuty managing its security agent on EC2 instances (on by default), on EKS clusters
-    and on ECS Fargate tasks (off by default)
-  - EKS audit logs (EKS Protection), if you set `enable_eks_audit_logs`
-- **Finding publishing frequency**: How often GuardDuty sends new observations of a finding to EventBridge and
-  Security Hub, if you set it
-- **Customizable Tags**: Apply custom tags to all created resources
+- A GuardDuty detector in the provider's Region, with your `tags` and the tags `created_by_module` and
+  `module_version`.
+- S3 data events, EBS malware protection, RDS login events and Lambda network logs, always on.
+- Runtime Monitoring, always on. GuardDuty installs and updates its security agent on EC2 instances (on by default),
+  on EKS clusters as an EKS add-on and on ECS Fargate tasks as a sidecar container (both off by default). A resource
+  tagged `GuardDutyManaged = false` is left out.
+- EKS audit logs (EKS Protection), if you set `enable_eks_audit_logs`.
+- How often GuardDuty sends updates of a finding to EventBridge and Security Hub, if you set
+  `finding_publishing_frequency`.
+- The outputs `detector_id` and `detector_arn`.
 
-## Usage
+## Quick Start
 
 ```hcl
 module "guard_duty" {
-  source  = "infrahouse/guardduty-configuration/aws"
+  source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
 }
 ```
 
-[docs/configuration.md](docs/configuration.md) explains each input.
+In the provider's Region, which must have no GuardDuty detector yet, an apply creates 6 resources: the detector, its
+four always-on features and Runtime Monitoring. GuardDuty then installs and updates its agent on the account's
+SSM-managed EC2 instances. [Getting Started][getting-started] goes through the first deployment, and
+[examples/basic](examples/basic) is a complete root module.
 
-### Where findings go
-
-The module sends no notification. GuardDuty keeps its findings for 90 days
-([Processing GuardDuty findings with Amazon EventBridge][gd-eventbridge]). When AWS Security Hub CSPM is enabled in the
-same account and Region, GuardDuty sends it every finding, a new one usually within five minutes
-([Integrating with AWS Security Hub CSPM][gd-securityhub]).
-
-### Upgrading from 0.3.0
-
-- Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56.
-- `notifications_email` is gone, with the email notifications: remove it from the module call. The plan then destroys
-  the 7 resources that sent them (the EventBridge rule `GuardDutyFindings` and its target, the SNS topic and its email
-  subscription, and the IAM role, policy and attachment that let EventBridge publish to the topic), and changes
-  nothing on the detector.
-- Every input added after 0.3.0 defaults to what 0.3.0 did.
-
-### Kubernetes on EC2
+## Kubernetes on EC2
 
 For EKS clusters whose nodes are EC2 instances: GuardDuty analyzes the clusters' audit logs, and installs and updates
 its security agent on every cluster as an EKS add-on.
 
 ```hcl
 module "guard_duty" {
-  source  = "infrahouse/guardduty-configuration/aws"
+  source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
 
   enable_eks_audit_logs       = true
@@ -63,155 +95,32 @@ module "guard_duty" {
 }
 ```
 
-Read [docs/kubernetes.md](docs/kubernetes.md) before you turn the add-on on. In short, from AWS's documentation:
-
-- GuardDuty deploys its agent to every EKS cluster in the account and Region, new ones included, as the EKS add-on
-  `aws-guardduty-agent`, and Amazon EKS deploys it to the cluster's nodes
-  ([Deploying the security agent to Amazon EKS][gd-eks-agent]).
-  It runs as the DaemonSet `aws-guardduty-agent`, by default with requests of 200m CPU and 256Mi memory
-  ([Configure EKS add-on parameters][gd-eks-addon-parameters]).
+- GuardDuty deploys its agent, the EKS add-on `aws-guardduty-agent`, to every EKS cluster in the account and Region,
+  new ones included ([Deploying the security agent to Amazon EKS][gd-eks-agent]). To leave a cluster out, tag it
+  `GuardDutyManaged = false` before the apply ([Managing security agent automatically][gd-eks-tags]).
+- The agent runs on each node as the DaemonSet `aws-guardduty-agent`, by default with requests of 200m CPU and 256Mi
+  memory ([Configure EKS add-on parameters][gd-eks-addon-parameters]).
 - GuardDuty creates a VPC endpoint and a security group for the agent, and deletes them only after Runtime Monitoring
-  is disabled
-  ([Using IaC with automated agents][gd-iac]).
-  Until then they keep the VPC's subnets from being destroyed: disable Runtime Monitoring before you destroy a VPC it
-  used, or destroy the VPC with hashicorp/aws 6.43.0 or later, which removes them itself.
-- To leave a cluster out, tag it `GuardDutyManaged = false` before you turn the add-on on. To monitor only chosen
-  clusters, leave `enable_eks_addon_management` off and tag those clusters `GuardDutyManaged = true`
-  ([Managing security agent automatically for Amazon EKS resources][gd-eks-tags]).
+  is disabled. Until then they keep the VPC's subnets from being destroyed, unless hashicorp/aws 6.43.0 or later
+  destroys the VPC: it removes them itself ([Using IaC with automated agents][gd-iac]).
 
-### Check what a runtime finding names
+Read the [Kubernetes][kubernetes] page before you turn the add-on on: it says what the add-on does to a cluster, how to
+limit it to chosen clusters, and how to tear down. [examples/kubernetes](examples/kubernetes) is a complete root
+module.
 
-With the agent on a cluster, GuardDuty reports `Backdoor:Runtime/C&CActivity.B!DNS` when a process queries a domain
-associated with a known command and control server. AWS names `guarddutyc2activityb.com` as the domain to test it
-with ([Runtime Monitoring finding types][gd-runtime-findings]). To check, in your own account, that the finding names
-the pod, its container and its process:
+## Documentation
 
-1. With kubectl pointed at a cluster whose coverage status is Healthy in GuardDuty's console (Runtime Monitoring, EKS
-   clusters runtime coverage: [Reviewing coverage statistics][gd-eks-coverage]), resolve the domain from a pod. This
-   pod resolves it every 10 seconds for 15 minutes, then deletes itself:
+The documentation is on [GitHub Pages](https://infrahouse.github.io/terraform-aws-guardduty-configuration/):
 
-   ```bash
-   kubectl run guardduty-c2-test --rm -i --restart=Never --image=public.ecr.aws/docker/library/busybox:1.37.0 \
-     -- sh -c 'for i in $(seq 90); do nslookup guarddutyc2activityb.com.; sleep 10; done'
-   ```
-
-2. Then, from a clone of this repository, with Python 3, boto3 and credentials of the account, run the check:
-
-   ```bash
-   python3 scripts/check_finding_shape.py --region us-west-2
-   ```
-
-The check reads the newest `Backdoor:Runtime/C&CActivity.B!DNS` finding for the domain through GuardDuty's API, and
-prints each field, where the finding holds it, and its value. It needs `guardduty:ListDetectors`,
-`guardduty:ListFindings` and `guardduty:GetFindings`. It exits with:
-
-- 0 when the finding names the cluster, the node, the workload (name, namespace and type), the container (name and
-  image), the process (name, executable path and PID) and the domain;
-- 1 when it lacks one of them;
-- 3 when the Region has no such finding;
-- 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain, the finding from DNS logs that names the
-  EC2 instance that queried it ([EC2 finding types][gd-ec2-findings]), and nothing below it;
-- 5 when AWS answers with an error, such as missing credentials or a denied call.
-
-In InfraHouse's test account the runtime finding came 2 minutes 40 seconds after the pod's first request (observed
-on 2026-12-16). [docs/kubernetes.md](docs/kubernetes.md#what-the-runtime-finding-names) shows what it named.
-
-[gd-runtime-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/findings-runtime-monitoring.html
-[gd-eks-coverage]: https://docs.aws.amazon.com/guardduty/latest/ug/eks-runtime-monitoring-coverage.html
-[gd-ec2-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-ec2.html
-[gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
-[gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
-[gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
-[gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
-[gd-eventbridge]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
-[gd-securityhub]: https://docs.aws.amazon.com/guardduty/latest/ug/securityhub-integration.html
-
-## Testing
-
-The tests run in CI on every pull request: CI runs `make test`, the same as `make test-clean`. They run in
-InfraHouse's standalone test account, an AWS account outside InfraHouse's organization, so no organization's GuardDuty
-administrator owns a detector there. `TEST_ROLE` in the Makefile names the account's tester role. The tests assume it
-from CI's role, so its session lasts one hour at most: no single Terraform run in the tests takes that long, and the
-waits in Python use pytest-infrahouse's `boto3_session`, which renews its credentials.
-
-`make test` runs three test files, in this order, and stops at the first failure, so a failure in the first two builds
-no cluster:
-
-1. `tests/test_check_finding_shape.py`: unit tests of the finding-shape check, `scripts/check_finding_shape.py`. They
-   need no AWS.
-2. `tests/test_module.py`. For each configuration (`defaults`, `kubernetes` and `inverted`) and each hashicorp/aws
-   version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one after another, the test:
-   1. checks that the Region has no GuardDuty detector;
-   2. applies `test_data/guardduty-configuration`;
-   3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
-      Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
-   4. checks that the module manages nothing but GuardDuty resources, and that a second plan has no changes;
-   5. destroys it, and checks that the Region has no detector left.
-
-   Then it checks that an invalid `finding_publishing_frequency` fails at plan.
-3. `tests/test_finding_shape.py`, the finding-shape test. It proves that GuardDuty's finding from a pod names the pod,
-   its container and its process:
-   1. The `eks` fixture (`tests/conftest.py`, `test_data/eks`) builds an EKS cluster in the private subnets of
-      pytest-infrahouse's `service_network`: Kubernetes 1.37, with a managed node group of two t3.medium nodes.
-   2. The test checks that the Region has no detector, and applies the module with the `kubernetes` configuration
-      ("Kubernetes on EC2" above) on the latest hashicorp/aws the module allows.
-   3. It turns on the new Security Hub (`aws_securityhub_account_v2`, in `test_data/security-hub`).
-   4. It waits until GuardDuty's `ListCoverage` reports the cluster `HEALTHY`, with every node covered.
-   5. It runs a Deployment whose container resolves `guarddutyc2activityb.com` every 10 seconds, waits for the
-      cluster's `Backdoor:Runtime/C&CActivity.B!DNS` finding, and runs the check on it. It asserts that the finding
-      names the test's cluster, pod, namespace, container and image, and one of the cluster's nodes.
-   6. It records the instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, for the test domain on any node of the
-      cluster, if GuardDuty has produced it. By default it doesn't wait for it.
-   7. It reads the runtime finding through the new Security Hub's `GetFindingsV2`, and fails if it doesn't arrive
-      within 30 minutes. It records which of the check's values Security Hub's finding holds, and where.
-   8. It destroys what it made, and checks that the Region has no detector and no Security Hub. Then the fixtures
-      destroy the cluster and the network.
-
-   It prints the field tables of GuardDuty's finding and of Security Hub's. It writes its evidence as each step
-   completes, to `--evidence-dir` or to a temporary directory whose path it prints: the findings as `GetFindings` and
-   `GetFindingsV2` returned them, and `summary.json`, with the field tables, the timings and the versions. The
-   evidence holds the account's resource IDs: keep it out of the repository.
-
-In a run on 2026-12-16 the finding-shape test took 39 minutes: 15 minutes to build the network and the cluster, 9
-until GuardDuty covered the cluster, 3 until the runtime finding, and 12 to tear down. `make test` adds about 4
-minutes for the first two files. GuardDuty covered the cluster 8 to 30 minutes after the module's apply in the runs of
-that day, and the test waits up to 60. The evidence runs took 61 minutes and, with the full 90-minute wait, 2 hours.
-
-The test account allows 5 vCPUs of on-demand standard instances in us-west-2 (read 2026-12-15), and the cluster's two
-t3.medium nodes take 4. GuardDuty allows one detector per account and Region, and the account has room for one
-cluster, so:
-
-- Don't run the tests while CI's test runs in the same account and Region.
-- Never interrupt a running test: an interrupted teardown leaves a detector, a cluster or a VPC behind, and the next
-  run fails on it. To remove what a test left, run `terraform destroy -var-file=terraform.tfvars` with the credentials
-  the test used, in this order: in `test_data/security-hub` and `test_data/guardduty-configuration`, in `test_data/eks`,
-  and in pytest-infrahouse's `data/service-network`, in the Python environment's `site-packages`.
-
-### Run it yourself
-
-With credentials that may assume `TEST_ROLE`:
-
-```bash
-make bootstrap
-make test-clean
-```
-
-`make test-evidence` runs the check's unit tests and the finding-shape test for evidence: it also waits for the
-instance-only finding, until 90 minutes after the pod's first DNS request (`INSTANCE_FINDING_WAIT`), and writes the
-evidence to `EVIDENCE_DIR` if you set it:
-
-```bash
-make test-evidence EVIDENCE_DIR=/tmp/finding-shape-evidence
-```
-
-`make test-keep` keeps what the tests make, for debugging. GuardDuty allows one detector per account and Region, so
-only one test can keep its resources: with all of them, the second configuration of `tests/test_module.py` fails on
-the first one's detector. Give it the test to keep, for example the finding-shape test, and destroy what it kept
-afterwards, as above:
-
-```bash
-make test-keep TESTS=tests/test_finding_shape.py
-```
+- [Getting Started][getting-started]: the prerequisites, the first deployment, and another Region
+- [Architecture][architecture]: what the module creates, what GuardDuty creates, and where findings go
+- [Configuration][configuration]: every input and output
+- [Kubernetes][kubernetes]: EKS audit logs, GuardDuty's EKS add-on, what a runtime finding names, and teardown
+- [Examples][examples]: the examples, and patterns for chosen clusters, chosen instances and other Regions
+- [Troubleshooting][troubleshooting]: problems, their causes and their fixes
+- [Upgrading][upgrading]: what to change when you upgrade from 0.3.0
+- [Testing][testing]: what the tests do, and how to run them
+- [Changelog][changelog]: every change, release by release
 
 <!-- BEGIN_TF_DOCS -->
 
@@ -259,3 +168,37 @@ No modules.
 | <a name="output_detector_arn"></a> [detector\_arn](#output\_detector\_arn) | The ARN of the GuardDuty detector the module creates in the provider's Region. |
 | <a name="output_detector_id"></a> [detector\_id](#output\_detector\_id) | The ID of the GuardDuty detector the module creates in the provider's Region. |
 <!-- END_TF_DOCS -->
+
+## Examples
+
+- [examples/basic](examples/basic): the module with its defaults.
+- [examples/kubernetes](examples/kubernetes): EKS audit logs and GuardDuty's EKS add-on, for EKS clusters whose nodes
+  are EC2 instances.
+
+Each is a complete root module, and the test suite runs `terraform init` and `terraform validate` on each against this
+checkout. The [Examples][examples] page says when to use each, and has more patterns.
+
+## Contributing
+
+Contributions are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md). To report a vulnerability, see
+[SECURITY.md](SECURITY.md).
+
+## License
+
+This module is licensed under the Apache License 2.0: see [LICENSE](LICENSE).
+
+[getting-started]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/getting-started/
+[architecture]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/architecture/
+[configuration]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/configuration/
+[kubernetes]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/
+[examples]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/examples/
+[troubleshooting]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/troubleshooting/
+[upgrading]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/upgrading/
+[testing]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/testing/
+[changelog]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/changelog/
+[gd-organizations]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_organizations.html
+[gd-ec2-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-ec2.html
+[gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
+[gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
+[gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
+[gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
