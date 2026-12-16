@@ -170,7 +170,8 @@ no cluster:
 
 In a run on 2026-12-16 the finding-shape test took 39 minutes: 15 minutes to build the network and the cluster, 9
 until GuardDuty covered the cluster, 3 until the runtime finding, and 12 to tear down. `make test` adds about 4
-minutes for the first two files.
+minutes for the first two files. GuardDuty covered the cluster 8 to 30 minutes after the module's apply in the runs of
+that day, and the test waits up to 60. The evidence runs took 61 minutes and, with the full 90-minute wait, 2 hours.
 
 The test account allows 5 vCPUs of on-demand standard instances in us-west-2 (read 2026-12-15), and the cluster's two
 t3.medium nodes take 4. GuardDuty allows one detector per account and Region, and the account has room for one
