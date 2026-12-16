@@ -21,6 +21,8 @@ import requests
 from botocore.signers import RequestSigner
 from infrahouse_core.logging import setup_logging
 
+from scripts.check_finding_shape import FieldValue
+
 LOG = logging.getLogger(__name__)
 # pytest shows no INFO log of a passing test. The finding-shape test runs for an hour or more, and
 # its waits log their progress: this logger writes to the test's output, which `pytest -s` shows.
@@ -577,6 +579,46 @@ class SecurityHubV2:
 
     # --- Public methods ---
 
+    @classmethod
+    def field_table(
+        cls, document: Dict[str, Any], values: List[FieldValue]
+    ) -> Tuple[List[Dict[str, Any]], str]:
+        """
+        Where a Security Hub finding holds each value the finding-shape check read from
+        GuardDuty's finding, found by value, without assuming OCSF's paths.
+
+        :param document: The Security Hub finding, as ``GetFindingsV2`` returns it.
+        :param values: The values the check read from GuardDuty's finding.
+        :return: One row per field: the field, GuardDuty's value, and the paths whose value equals
+            it or contains it. Also the rows as a Markdown table.
+        """
+        rows: List[Dict[str, Any]] = []
+        lines = [
+            (
+                "Field",
+                "Value in GuardDuty's finding",
+                "Where Security Hub's finding holds it",
+            )
+        ]
+        for value in values:
+            paths = cls.paths_of(document, value.value) if not value.is_missing else {}
+            rows.append({"field": value.field.label, "value": value.value, **paths})
+            where = ", ".join(paths.get("equal", [])) or (
+                "contains it: " + ", ".join(paths["contains"])
+                if paths.get("contains")
+                else "NOT CARRIED"
+            )
+            lines.append((value.field.label, str(value.value), where))
+        widths = [max(len(line[column]) for line in lines) for column in range(3)]
+        rendered = [
+            "| "
+            + " | ".join(cell.ljust(width) for cell, width in zip(line, widths))
+            + " |"
+            for line in lines
+        ]
+        rendered.insert(1, "|" + "|".join("-" * (width + 2) for width in widths) + "|")
+        return rows, "\n".join(rendered)
+
     def finding_with(self, text: str) -> Optional[Dict[str, Any]]:
         """
         Find a finding by a value it holds anywhere, without assuming where.
@@ -612,6 +654,20 @@ class SecurityHubV2:
                 yield from cls.leaves(value, f"{path}[{index}]")
         else:
             yield path, document
+
+    @classmethod
+    def time_fields(cls, document: Any) -> Dict[str, Any]:
+        """
+        The document's values whose name says they are a time, without assuming OCSF's paths.
+
+        :param document: The document.
+        :return: Each value whose last name contains ``time``, by its path.
+        """
+        return {
+            path: value
+            for path, value in cls.leaves(document)
+            if "time" in path.rsplit(".", 1)[-1].lower()
+        }
 
     @classmethod
     def paths_of(cls, document: Any, value: Any) -> Dict[str, List[str]]:

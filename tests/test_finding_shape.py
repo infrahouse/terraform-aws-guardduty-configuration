@@ -2,15 +2,19 @@
 The finding-shape test. On the ``eks`` fixture's cluster it applies the module as README's
 "Kubernetes on EC2" example does, turns on the new Security Hub, waits until GuardDuty covers the
 cluster, runs a pod that resolves GuardDuty's test domain, and runs the finding-shape check on the
-runtime finding GuardDuty reports for it. It writes the evidence of each step as the step completes.
+runtime finding GuardDuty reports for it. It records the instance-only finding for the same node,
+if GuardDuty produced it, and the runtime finding as the new Security Hub returns it. It writes the
+evidence of each step as the step completes.
 """
 
+from datetime import datetime, timedelta, timezone
 from os import path as osp
 from typing import Any, Dict, Optional, Tuple
 
 from pytest_infrahouse import terraform_apply
 
 from scripts.check_finding_shape import (
+    INSTANCE_FINDING_TYPE,
     RUNTIME_FINDING_TYPE,
     TEST_DOMAIN,
     FindingShapeCheck,
@@ -42,6 +46,7 @@ AWS_PROVIDER_VERSION = AWS_PROVIDER_VERSIONS["aws-6-latest"]
 COVERAGE_TIMEOUT = 30 * 60
 COVERAGE_INTERVAL = 30
 RUNTIME_FINDING_TIMEOUT = 60 * 60
+SECURITY_HUB_TIMEOUT = 30 * 60
 FINDING_INTERVAL = 60
 
 
@@ -52,6 +57,7 @@ def test_finding_shape(
     test_role_arn: Optional[str],
     keep_after: bool,
     evidence_dir: str,
+    instance_finding_wait: int,
     guardduty: GuardDuty,
 ) -> None:
     """
@@ -246,6 +252,82 @@ def test_finding_shape(
                     )
                     assert values["container name"] == WORKLOAD_CONTAINER
                     assert values["container image"] == WORKLOAD_IMAGE
+
+                    # 6. The instance-only finding for the node, if GuardDuty produced it. It is
+                    # recorded, and waited for only up to --instance-finding-wait minutes after
+                    # the first DNS request.
+                    deadline = datetime.fromisoformat(
+                        container["state"]["running"]["startedAt"]
+                    ) + timedelta(minutes=instance_finding_wait)
+                    node = values["node"]
+
+                    def instance_finding() -> Tuple[Optional[Dict[str, Any]], str]:
+                        found = findings.newest(
+                            INSTANCE_FINDING_TYPE, TEST_DOMAIN, instance_id=node
+                        )
+                        return found, (
+                            f"finding {found['Id']}" if found else "none yet"
+                        )
+
+                    instance = BoundedWait(
+                        f"the {INSTANCE_FINDING_TYPE} finding of instance {node}",
+                        max((deadline - datetime.now(timezone.utc)).total_seconds(), 0),
+                        FINDING_INTERVAL,
+                    ).until(instance_finding, fail=False)
+                    if instance is None:
+                        evidence.record_timing(
+                            "instance_finding",
+                            {
+                                "created_at": None,
+                                "not_found_by": Evidence.now(),
+                                "waited_up_to_minutes_after_first_dns_request": (
+                                    instance_finding_wait
+                                ),
+                            },
+                        )
+                    else:
+                        evidence.record_timing(
+                            "instance_finding",
+                            {
+                                "created_at": instance["CreatedAt"],
+                                "first_read_at": Evidence.now(),
+                            },
+                        )
+                        evidence.write(
+                            "guardduty-instance-finding.json",
+                            guardduty.get_findings(detector_ids[0], [instance["Id"]]),
+                        )
+
+                    # 7. The same finding, as the new Security Hub returns it. Its values are
+                    # found by value, wherever the document holds them, and recorded.
+                    document = BoundedWait(
+                        f"GuardDuty's finding {finding['Id']} in the new Security Hub "
+                        "(GetFindingsV2)",
+                        SECURITY_HUB_TIMEOUT,
+                        FINDING_INTERVAL,
+                    ).until(
+                        lambda: (
+                            security_hub.finding_with(finding["Id"]),
+                            "not there yet",
+                        )
+                    )
+                    evidence.record_timing(
+                        "securityhub_finding",
+                        {
+                            "first_read_at": Evidence.now(),
+                            "time_fields": security_hub.time_fields(document),
+                        },
+                    )
+                    evidence.write("securityhub-finding.json", {"Findings": [document]})
+                    rows, table = security_hub.field_table(document, shape.values)
+                    evidence.record(
+                        "field_table",
+                        dict(evidence.summary["field_table"], securityhub=rows),
+                    )
+                    print(
+                        f"GuardDuty's finding {finding['Id']} as the new Security Hub "
+                        f"returns it:\n{table}"
+                    )
 
     # 8. Nothing of the test is left in the Region.
     if not keep_after:
