@@ -21,9 +21,37 @@ to AWS Security Hub CSPM when that is enabled in the same account and Region
 | `enable_ec2_agent_management` | `true` | `RUNTIME_MONITORING`'s `EC2_AGENT_MANAGEMENT` |
 | `enable_ecs_fargate_agent_management` | `false` | `RUNTIME_MONITORING`'s `ECS_FARGATE_AGENT_MANAGEMENT` |
 | `finding_publishing_frequency` | `null` | The detector's `FindingPublishingFrequency` |
+| `tags` | `{}` | The detector's tags |
 
 The module always enables `S3_DATA_EVENTS`, `EBS_MALWARE_PROTECTION`, `RDS_LOGIN_EVENTS`, `LAMBDA_NETWORK_LOGS` and
 `RUNTIME_MONITORING`. GuardDuty sets the features the module doesn't declare.
+
+## Example
+
+A call that sets every input:
+
+```hcl
+module "guard_duty" {
+  source  = "registry.infrahouse.com/infrahouse/guardduty-configuration/aws"
+  version = "0.3.0"
+
+  # EKS Protection: GuardDuty analyzes the audit logs of the account's EKS clusters.
+  enable_eks_audit_logs = true
+
+  # Where GuardDuty manages Runtime Monitoring's agent: EKS clusters and EC2 instances, not ECS Fargate tasks.
+  enable_eks_addon_management         = true
+  enable_ec2_agent_management         = true
+  enable_ecs_fargate_agent_management = false
+
+  # Send updates of a finding every 15 minutes instead of every 6 hours.
+  finding_publishing_frequency = "FIFTEEN_MINUTES"
+
+  # The detector's tags, beside the module's created_by_module and module_version.
+  tags = {
+    environment = "production"
+  }
+}
+```
 
 ## `enable_eks_audit_logs`
 
@@ -63,6 +91,13 @@ the same setting ([Integrating with AWS Security Hub CSPM][gd-securityhub]).
 
 - `null`, the default, leaves the frequency as GuardDuty sets it: `SIX_HOURS` on a new detector.
 - `FIFTEEN_MINUTES`, `ONE_HOUR` or `SIX_HOURS` sets it. Any other value fails at plan.
+
+## `tags`
+
+The tags go on the detector, the module's only resource that takes tags. The module adds two tags of its own:
+`created_by_module`, which is `infrahouse/guardduty-configuration/aws`, and `module_version`, the module's version.
+It merges `tags` over them, so a tag of yours with the same key wins. With the example above, the detector has three
+tags: `created_by_module`, `module_version` and `environment`.
 
 ## Outputs
 
