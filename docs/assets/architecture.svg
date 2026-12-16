@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1480" height="1000" viewBox="0 0 1480 1000" role="img"
+  aria-labelledby="title desc">
+<title id="title">What the module configures</title>
+<desc id="desc">
+Your Terraform applies the module in one AWS account and Region. The module creates one GuardDuty detector. It
+always turns on S3 data events, EBS malware protection, RDS login events, Lambda network logs and Runtime
+Monitoring. Inputs set EKS audit logs and choose where GuardDuty manages Runtime Monitoring&#x27;s agent: EC2
+instances, EKS clusters and ECS Fargate tasks. Findings go to GuardDuty, EventBridge and, when it is on, Security
+Hub.
+</desc>
+<style>
+text { font-family: Inter, "Segoe UI", "Helvetica Neue", Helvetica, Arial, "Liberation Sans", sans-serif; }
+.mono { font-family: "DejaVu Sans Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace; }
+</style>
+<rect width="1480" height="1000" fill="#ffffff"/>
+<rect x="24" y="24" width="240" height="170" rx="14" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2.5"/>
+<text x="44" y="66" font-size="24" fill="#1f2938" font-weight="700">Your Terraform</text>
+<text x="44" y="102" font-size="16" fill="#1f2938" class="mono">module &quot;guard_duty&quot;</text>
+<text x="44" y="140" font-size="18" fill="#546173">one AWS account,</text>
+<text x="44" y="165" font-size="18" fill="#546173">one Region</text>
+<path d="M264 109 H300" stroke="#1f2938" stroke-width="4" fill="none"/>
+<path d="M312 109 l-18 -9 v18 z" fill="#1f2938"/>
+<text x="28" y="236" font-size="18" fill="#546173">The module creates</text>
+<text x="28" y="261" font-size="18" fill="#546173">only GuardDuty</text>
+<text x="28" y="286" font-size="18" fill="#546173">resources: one detector</text>
+<text x="28" y="311" font-size="18" fill="#546173">and its features.</text>
+<rect x="312" y="24" width="728" height="816" rx="20" fill="#ffffff" stroke="#1f2938" stroke-width="3"/>
+<text x="336" y="70" font-size="30" fill="#1f2938" font-weight="700">GuardDuty detector</text>
+<text x="1016" y="70" font-size="19" fill="#546173" text-anchor="end">one per account and Region</text>
+<text x="336" y="110" font-size="18" fill="#546173">Part of every detector</text>
+<rect x="332" y="122" width="308" height="48" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="486" y="153" font-size="18" fill="#1f2938" text-anchor="middle">CloudTrail management events</text>
+<rect x="653" y="122" width="174" height="48" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="740" y="153" font-size="18" fill="#1f2938" text-anchor="middle">VPC Flow Logs</text>
+<rect x="840" y="122" width="180" height="48" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="930" y="153" font-size="18" fill="#1f2938" text-anchor="middle">DNS query logs</text>
+<text x="336" y="208" font-size="18" fill="#546173">Turned on by the module</text>
+<rect x="332" y="220" width="338" height="70" rx="10" fill="#dbebff" stroke="#1c4fd9" stroke-width="2"/>
+<text x="350" y="251" font-size="21" fill="#1f2938" font-weight="700">S3 data events</text>
+<text x="350" y="275" font-size="16" fill="#546173" class="mono">S3_DATA_EVENTS</text>
+<rect x="682" y="220" width="338" height="70" rx="10" fill="#dbebff" stroke="#1c4fd9" stroke-width="2"/>
+<text x="700" y="251" font-size="21" fill="#1f2938" font-weight="700">EBS malware protection</text>
+<text x="700" y="275" font-size="16" fill="#546173" class="mono">EBS_MALWARE_PROTECTION</text>
+<rect x="332" y="302" width="338" height="70" rx="10" fill="#dbebff" stroke="#1c4fd9" stroke-width="2"/>
+<text x="350" y="333" font-size="21" fill="#1f2938" font-weight="700">RDS login events</text>
+<text x="350" y="357" font-size="16" fill="#546173" class="mono">RDS_LOGIN_EVENTS</text>
+<rect x="682" y="302" width="338" height="70" rx="10" fill="#dbebff" stroke="#1c4fd9" stroke-width="2"/>
+<text x="700" y="333" font-size="21" fill="#1f2938" font-weight="700">Lambda network logs</text>
+<text x="700" y="357" font-size="16" fill="#546173" class="mono">LAMBDA_NETWORK_LOGS</text>
+<text x="336" y="410" font-size="18" fill="#546173">Set by an input</text>
+<rect x="332" y="422" width="688" height="70" rx="10" fill="#ffffff" stroke="#1c4fd9" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="350" y="453" font-size="21" fill="#1f2938" font-weight="700">EKS audit logs</text>
+<text x="350" y="477" font-size="16" fill="#546173" class="mono">EKS_AUDIT_LOGS</text>
+<text x="1002" y="452" font-size="18" fill="#1f2938" class="mono" text-anchor="end">enable_eks_audit_logs</text>
+<text x="1002" y="477" font-size="17" fill="#546173" text-anchor="end">on for a new detector, unless you set it</text>
+<rect x="332" y="516" width="688" height="304" rx="14" fill="#dbf7e6" stroke="#14803d" stroke-width="2.5"/>
+<text x="350" y="556" font-size="24" fill="#1f2938" font-weight="700">Runtime Monitoring</text>
+<text x="1002" y="555" font-size="16" fill="#546173" class="mono" text-anchor="end">RUNTIME_MONITORING</text>
+<text x="350" y="586" font-size="18" fill="#546173">Always on. Inputs choose where GuardDuty manages its agent:</text>
+<text x="1100" y="582" font-size="22" fill="#1f2938" font-weight="700">The agent runs on</text>
+<rect x="350" y="602" width="652" height="60" rx="10" fill="#ffffff" stroke="#14803d" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="368" y="639" font-size="18" fill="#1f2938" class="mono">enable_ec2_agent_management</text>
+<text x="984" y="639" font-size="18" fill="#546173" text-anchor="end">on by default</text>
+<path d="M1040 632 H1088" stroke="#14803d" stroke-width="4" fill="none"/>
+<path d="M1100 632 l-18 -9 v18 z" fill="#14803d"/>
+<rect x="1100" y="602" width="356" height="60" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1118" y="628" font-size="19" fill="#1f2938" font-weight="700">EC2 instances</text>
+<text x="1118" y="650" font-size="16" fill="#546173">the ones Systems Manager manages</text>
+<rect x="350" y="672" width="652" height="60" rx="10" fill="#ffffff" stroke="#14803d" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="368" y="709" font-size="18" fill="#1f2938" class="mono">enable_eks_addon_management</text>
+<text x="984" y="709" font-size="18" fill="#546173" text-anchor="end">off by default</text>
+<path d="M1040 702 H1088" stroke="#14803d" stroke-width="4" fill="none"/>
+<path d="M1100 702 l-18 -9 v18 z" fill="#14803d"/>
+<rect x="1100" y="672" width="356" height="60" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1118" y="698" font-size="19" fill="#1f2938" font-weight="700">EKS clusters</text>
+<text x="1118" y="720" font-size="16" fill="#546173">as the add-on aws-guardduty-agent</text>
+<rect x="350" y="742" width="652" height="60" rx="10" fill="#ffffff" stroke="#14803d" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="368" y="779" font-size="18" fill="#1f2938" class="mono">enable_ecs_fargate_agent_management</text>
+<text x="984" y="779" font-size="18" fill="#546173" text-anchor="end">off by default</text>
+<path d="M1040 772 H1088" stroke="#14803d" stroke-width="4" fill="none"/>
+<path d="M1100 772 l-18 -9 v18 z" fill="#14803d"/>
+<rect x="1100" y="742" width="356" height="60" rx="10" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1118" y="768" font-size="19" fill="#1f2938" font-weight="700">ECS Fargate tasks</text>
+<text x="1118" y="790" font-size="16" fill="#546173">as a sidecar container in new tasks</text>
+<rect x="1100" y="24" width="356" height="436" rx="14" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2.5"/>
+<text x="1120" y="66" font-size="24" fill="#1f2938" font-weight="700">Findings go to</text>
+<path d="M1040 240 H1088" stroke="#1f2938" stroke-width="4" fill="none"/>
+<path d="M1100 240 l-18 -9 v18 z" fill="#1f2938"/>
+<rect x="1116" y="84" width="324" height="62" rx="10" fill="#ffffff" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1134" y="112" font-size="20" fill="#1f2938" font-weight="700">GuardDuty</text>
+<text x="1134" y="134" font-size="16" fill="#546173">console and API, kept 90 days</text>
+<rect x="1116" y="156" width="324" height="62" rx="10" fill="#ffffff" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1134" y="184" font-size="20" fill="#1f2938" font-weight="700">EventBridge</text>
+<text x="1134" y="206" font-size="16" fill="#546173">the default event bus</text>
+<rect x="1116" y="228" width="324" height="84" rx="10" fill="#ffffff" stroke="#9ca3b0" stroke-width="2"/>
+<text x="1134" y="256" font-size="20" fill="#1f2938" font-weight="700">Security Hub</text>
+<text x="1134" y="278" font-size="16" fill="#546173">when it is on in the same</text>
+<text x="1134" y="300" font-size="16" fill="#546173">account and Region</text>
+<rect x="1116" y="328" width="324" height="96" rx="10" fill="#ffffff" stroke="#1f2938" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="1134" y="358" font-size="16" fill="#1f2938" class="mono">finding_publishing_frequency</text>
+<text x="1134" y="384" font-size="16" fill="#546173">how often GuardDuty sends</text>
+<text x="1134" y="406" font-size="16" fill="#546173">updates of a finding</text>
+<rect x="24" y="872" width="34" height="24" rx="6" fill="#f4f5f7" stroke="#9ca3b0" stroke-width="2"/>
+<text x="68" y="891" font-size="18" fill="#546173">part of every detector</text>
+<rect x="300" y="872" width="34" height="24" rx="6" fill="#dbebff" stroke="#1c4fd9" stroke-width="2"/>
+<text x="344" y="891" font-size="18" fill="#546173">turned on by the module</text>
+<rect x="596" y="872" width="34" height="24" rx="6" fill="#ffffff" stroke="#1f2938" stroke-width="2"
+  stroke-dasharray="9 6"/>
+<text x="640" y="891" font-size="18" fill="#546173">set by an input</text>
+<text x="24" y="940" font-size="18" fill="#546173"
+  >Tag an instance or a cluster GuardDutyManaged = false to leave it out. With an agent input off,</text>
+<text x="24" y="966" font-size="18" fill="#546173"
+  >GuardDuty manages the agent only on the resources tagged GuardDutyManaged = true.</text>
+</svg>
