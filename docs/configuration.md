@@ -1,12 +1,18 @@
 # Configuration
 
-The module manages one GuardDuty detector, in the provider's Region. Besides `notifications_email` and `tags`, its
-inputs choose what the detector monitors. Every input added after release 0.3.0 defaults to what 0.3.0 did, so a
+The module manages one GuardDuty detector, in the provider's Region. Besides `tags`, its inputs
+choose what the detector monitors. Every input added after release 0.3.0 defaults to what 0.3.0 did, so a
 root on 0.3.0 that upgrades and sets no new input plans no change.
 
 Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56. Older providers plan a change on every
 run once GuardDuty reports a setting the module doesn't declare, such as `RDS_DATA_RISK` under `RDS_LOGIN_EVENTS`,
 and 6.70.0 fixed that ([hashicorp/terraform-provider-aws#50445][provider-50445]). Upgrade the provider first.
+
+Releases after 0.3.0 also have no `notifications_email` and send no email: remove the input from the module call. The
+plan then destroys the 7 resources that sent the email (an EventBridge rule and its target, an SNS topic and its
+subscription, an IAM role, policy and attachment), and changes nothing on the detector. GuardDuty sends its findings
+to AWS Security Hub CSPM when that is enabled in the same account and Region
+([Integrating with AWS Security Hub CSPM][gd-securityhub]).
 
 | Input | Default | GuardDuty setting |
 |-------|---------|-------------------|
@@ -50,9 +56,10 @@ Turning an input off doesn't remove agents already installed
 
 ## `finding_publishing_frequency`
 
-GuardDuty sends a new finding to EventBridge, and so to the module's notifications, in near real time. It gathers the
-later occurrences of a finding and sends them every six hours by default, or every 15 minutes or every hour
-([EventBridge notification frequency][gd-frequency]).
+GuardDuty sends a new finding to EventBridge in near real time. It gathers the later occurrences of a finding and
+sends them every six hours by default, or every 15 minutes or every hour
+([EventBridge notification frequency][gd-frequency]). It sends new observations of a finding to Security Hub CSPM on
+the same setting ([Integrating with AWS Security Hub CSPM][gd-securityhub]).
 
 - `null`, the default, leaves the frequency as GuardDuty sets it: `SIX_HOURS` on a new detector.
 - `FIFTEEN_MINUTES`, `ONE_HOUR` or `SIX_HOURS` sets it. Any other value fails at plan.
@@ -64,3 +71,4 @@ later occurrences of a finding and sends them every six hours by default, or eve
 [gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
 [gd-frequency]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
 [provider-50445]: https://github.com/hashicorp/terraform-provider-aws/issues/50445
+[gd-securityhub]: https://docs.aws.amazon.com/guardduty/latest/ug/securityhub-integration.html

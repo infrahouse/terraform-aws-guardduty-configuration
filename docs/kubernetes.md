@@ -21,8 +21,6 @@ module "guard_duty" {
   source  = "infrahouse/guardduty-configuration/aws"
   version = "0.3.0"
 
-  notifications_email = "dev@infrahouse.com"
-
   enable_eks_audit_logs       = true
   enable_eks_addon_management = true
 
