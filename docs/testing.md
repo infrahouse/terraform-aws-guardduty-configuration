@@ -65,9 +65,9 @@ builds nothing in AWS, and a failure in `tests/test_module.py` builds no cluster
 
 In a run on 2026-12-16 the finding-shape test took 39 minutes: 15 minutes to build the network and the cluster, 9
 until GuardDuty covered the cluster, 3 until the runtime finding, and 12 to tear down. `make test` added about 4
-minutes for `tests/test_check_finding_shape.py` and `tests/test_module.py`. GuardDuty covered the cluster 8 to 30
-minutes after the module's apply in the runs of that day, and the test waits up to 60. The evidence runs took 61
-minutes and, with the full 90-minute wait, 2 hours.
+minutes for `tests/test_check_finding_shape.py` and `tests/test_module.py`. GuardDuty covered the cluster 8 to 54
+minutes after the module's apply in the runs of that day, CI's included, and the test waits up to 60. The evidence
+runs took 61 minutes and, with the full 90-minute wait, 2 hours.
 
 ## One test at a time
 

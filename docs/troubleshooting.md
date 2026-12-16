@@ -64,7 +64,7 @@ node (observed on 2026-12-16). The finding that names the pod, its container and
 
 **Cause.** After the apply, GuardDuty deploys its add-on to the cluster, and the cluster's coverage status may stay
 Unhealthy until GuardDuty's resource provisioning completes ([Reviewing coverage statistics][gd-eks-coverage]). In
-InfraHouse's test runs, GuardDuty reported the cluster Healthy 8 to 30 minutes after the module's apply (observed on
+InfraHouse's test runs, GuardDuty reported the cluster Healthy 8 to 54 minutes after the module's apply (observed on
 2026-12-16).
 
 **Fix.** Wait, and read the coverage in GuardDuty's console (Runtime Monitoring, EKS clusters runtime coverage) or

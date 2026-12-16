@@ -53,7 +53,7 @@ terraform apply
 
 The plan has 7 resources to add. GuardDuty reports a cluster's runtime coverage in its console (Runtime Monitoring,
 EKS clusters runtime coverage) and with `ListCoverage` ([Reviewing coverage statistics][gd-eks-coverage]). In
-InfraHouse's test runs, GuardDuty reported the cluster Healthy 8 to 30 minutes after the module's apply (observed on
+InfraHouse's test runs, GuardDuty reported the cluster Healthy 8 to 54 minutes after the module's apply (observed on
 2026-12-16). To check that a runtime finding names the pod, its container and its process, follow
 [Check it in your account][check-it].
 
