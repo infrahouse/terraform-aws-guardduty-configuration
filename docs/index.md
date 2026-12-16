@@ -42,7 +42,11 @@ module "guard_duty" {
 
 In the provider's Region, which must have no GuardDuty detector yet, an apply creates 6 resources: the detector, its
 four always-on features and Runtime Monitoring. GuardDuty then installs and updates its agent on the account's
-SSM-managed EC2 instances. [Getting started](getting-started.md) goes through the first deployment.
+SSM-managed EC2 instances. It also creates a VPC endpoint and a security group for the agent, and deletes them only
+after Runtime Monitoring is disabled: until then they keep the VPC's subnets from being destroyed, unless
+hashicorp/aws 6.43.0 or later destroys the VPC ([Using IaC with automated agents][gd-iac]).
+[Teardown](kubernetes.md#teardown) says what to do before you destroy such a VPC, and
+[Getting started](getting-started.md) goes through the first deployment.
 
 ## Where to go next
 
@@ -58,4 +62,7 @@ SSM-managed EC2 instances. [Getting started](getting-started.md) goes through th
 - [Troubleshooting](troubleshooting.md): problems, their causes and their fixes.
 - [Upgrading](upgrading.md): what to change when you upgrade from 0.3.0.
 - [Testing](testing.md): what the tests do, and how to run them.
-- [Changelog](changelog.md): every change, release by release.
+- [Changelog](changelog.md): what each release changed, made by git-cliff from Conventional Commits; entries start
+  with the release after 0.3.0.
+
+[gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
