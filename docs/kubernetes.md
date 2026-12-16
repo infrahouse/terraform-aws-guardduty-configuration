@@ -44,8 +44,7 @@ of events. While both run, it may report duplicate findings
   ([Amazon EKS add-ons][eks-addons]).
 - **On each node.** The agent runs as the DaemonSet `aws-guardduty-agent`. By default it requests 200m CPU and 256Mi
   memory, and is limited to 1000m and 1024Mi. GuardDuty sets these defaults when it manages the add-on, and you can
-  change them ([Configure EKS add-on parameters][gd-eks-addon-parameters]). It lives in the namespace
-  `amazon-guardduty` ([Cleaning up security agent resources][gd-cleanup-resources]).
+  change them ([Configure EKS add-on parameters][gd-eks-addon-parameters]).
 - **Supported clusters.** EKS clusters on EC2 instances and EKS Auto Mode. Not clusters on Fargate, nor clusters with
   EKS Hybrid Nodes. Each agent version supports a range of Kubernetes versions
   ([Prerequisites for Amazon EKS cluster support][gd-eks-prerequisites]).
