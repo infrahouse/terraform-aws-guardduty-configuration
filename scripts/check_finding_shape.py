@@ -19,7 +19,8 @@ It needs Python 3 and boto3, and permission for ``guardduty:ListDetectors``,
 - 1 when it lacks a field;
 - 2 when the command line is wrong;
 - 3 when the Region has no runtime finding for the domain;
-- 4 when the Region has only the instance-only finding for the domain.
+- 4 when the Region has only the instance-only finding for the domain;
+- 5 when AWS answers with an error, such as missing credentials or a denied call.
 """
 
 import argparse
@@ -29,6 +30,7 @@ from dataclasses import dataclass
 from typing import IO, Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
 import boto3
+from botocore.exceptions import BotoCoreError, ClientError
 
 RUNTIME_FINDING_TYPE = "Backdoor:Runtime/C&CActivity.B!DNS"
 INSTANCE_FINDING_TYPE = "Backdoor:EC2/C&CActivity.B!DNS"
@@ -38,6 +40,8 @@ TEST_DOMAIN = "guarddutyc2activityb.com"
 
 # GetFindings takes at most 50 finding IDs.
 GET_FINDINGS_MAX_IDS = 50
+# The command's exit code when AWS answers with an error.
+AWS_ERROR_EXIT_CODE = 5
 MISSING = "MISSING"
 
 
@@ -506,12 +510,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help=f"The domain the finding is for. Default: {TEST_DOMAIN}, GuardDuty's test domain.",
     )
     args = parser.parse_args(argv)
-    client = boto3.client("guardduty", region_name=args.region)
     try:
+        client = boto3.client("guardduty", region_name=args.region)
         FindingShapeCheck(client, args.region, domain=args.domain).run()
     except FindingShapeError as error:
         print(f"FAIL: {error}", file=sys.stderr)
         return error.exit_code
+    except (BotoCoreError, ClientError) as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return AWS_ERROR_EXIT_CODE
     print("PASS: the finding names every field.")
     return 0
 
