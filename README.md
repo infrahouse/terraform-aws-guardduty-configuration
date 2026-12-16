@@ -1,6 +1,7 @@
 # terraform-aws-guardduty-configuration
 
-The module configures AWS GuardDuty threat detection service in a single region with comprehensive monitoring capabilities.
+The module configures AWS GuardDuty threat detection service in a single region with comprehensive monitoring
+capabilities.
 
 ## Features
 
