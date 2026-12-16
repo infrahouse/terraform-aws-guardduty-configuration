@@ -8,9 +8,9 @@ from dataclasses import asdict, dataclass, field
 from logging import getLogger
 from os import path as osp, remove
 from shutil import rmtree
-from subprocess import CalledProcessError, run
+from subprocess import CalledProcessError, CompletedProcess, run
 from textwrap import dedent
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 LOG = getLogger(__name__)
 
@@ -219,28 +219,33 @@ class RootModule:
 
     # --- Public methods ---
 
+    def pending_changes(self) -> Optional[str]:
+        """
+        Plan the root, as it was last initialized, against what is deployed.
+
+        :return: ``None`` when the plan has no changes, else the plan's text.
+        :raise CalledProcessError: If ``terraform plan`` fails. Its ``stdout`` and ``stderr`` are text.
+        """
+        result = self._terraform(
+            "plan",
+            "-no-color",
+            "-input=false",
+            "-detailed-exitcode",
+            "-var-file=terraform.tfvars",
+            allowed_returncodes=(0, 2),
+        )
+        return None if result.returncode == 0 else result.stdout
+
     def plan(self) -> None:
         """
         Run ``terraform init`` and ``terraform plan`` in the root.
 
         :raise CalledProcessError: If either fails. Its ``stdout`` and ``stderr`` are text.
         """
-        for command in (
-            ["terraform", "init", "-no-color", "-input=false"],
-            [
-                "terraform",
-                "plan",
-                "-no-color",
-                "-input=false",
-                "-var-file=terraform.tfvars",
-            ],
-        ):
-            result = run(command, cwd=self._path, capture_output=True, text=True)
-            LOG.info("%s:\n%s%s", " ".join(command), result.stdout, result.stderr)
-            if result.returncode:
-                raise CalledProcessError(
-                    result.returncode, command, result.stdout, result.stderr
-                )
+        self._terraform("init", "-no-color", "-input=false")
+        self._terraform(
+            "plan", "-no-color", "-input=false", "-var-file=terraform.tfvars"
+        )
 
     def prepare(
         self,
@@ -300,6 +305,26 @@ class RootModule:
             f"{name.ljust(width)} = {json.dumps(value)}\n"
             for name, value in values.items()
         )
+
+    def _terraform(
+        self, *args: str, allowed_returncodes: Tuple[int, ...] = (0,)
+    ) -> CompletedProcess:
+        """
+        Run a Terraform command in the root, and log its output.
+
+        :param args: The command's arguments, after ``terraform``.
+        :param allowed_returncodes: The exit codes that aren't a failure.
+        :return: The finished command, with ``stdout`` and ``stderr`` as text.
+        :raise CalledProcessError: If it exits with any other code.
+        """
+        command = ["terraform", *args]
+        result = run(command, cwd=self._path, capture_output=True, text=True)
+        LOG.info("%s:\n%s%s", " ".join(command), result.stdout, result.stderr)
+        if result.returncode not in allowed_returncodes:
+            raise CalledProcessError(
+                result.returncode, command, result.stdout, result.stderr
+            )
+        return result
 
     def _remove_init_state(self) -> None:
         for name in (".terraform", ".terraform.lock.hcl"):

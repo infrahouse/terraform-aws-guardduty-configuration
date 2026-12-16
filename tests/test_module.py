@@ -15,7 +15,8 @@ from pytest_infrahouse import terraform_apply
 from tests.conftest import LOG, TERRAFORM_ROOT_DIR
 from tests.helpers import GuardDuty, ModuleInputs, RootModule
 
-AWS_PROVIDER_VERSIONS = {"aws-5": "~> 5.62", "aws-6": "~> 6.0"}
+# The oldest hashicorp/aws the module allows, and the latest.
+AWS_PROVIDER_VERSIONS = {"aws-6.70.0": "6.70.0", "aws-6-latest": "~> 6.70"}
 
 CONFIGURATIONS = {
     # No new input: what a root on release 0.3.0 gets when it upgrades.
@@ -53,8 +54,8 @@ def test_module(
     guardduty: GuardDuty,
 ) -> None:
     """
-    Apply the module, check every setting it manages through GuardDuty's API, destroy it, and check
-    that the Region has no detector left.
+    Apply the module, check every setting it manages through GuardDuty's API, check that a second
+    plan has no changes, destroy it, and check that the Region has no detector left.
     """
     inputs = CONFIGURATIONS[configuration]
     assert guardduty.detector_ids == [], (
@@ -80,6 +81,11 @@ def test_module(
             "The detector doesn't match the module's inputs "
             f"({configuration}, hashicorp/aws {aws_provider_version})"
         )
+        # GuardDuty adds settings of its own, such as RDS_DATA_RISK; they must not show as a change.
+        assert root.pending_changes() is None, (
+            "A plan after the apply has changes "
+            f"({configuration}, hashicorp/aws {aws_provider_version})"
+        )
 
     if not keep_after:
         assert (
@@ -97,7 +103,7 @@ def test_invalid_finding_publishing_frequency(
     root.prepare(
         aws_region,
         test_role_arn,
-        AWS_PROVIDER_VERSIONS["aws-6"],
+        AWS_PROVIDER_VERSIONS["aws-6-latest"],
         ModuleInputs(finding_publishing_frequency="DAILY"),
     )
     with pytest.raises(CalledProcessError) as error:
