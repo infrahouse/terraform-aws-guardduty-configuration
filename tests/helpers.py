@@ -89,17 +89,15 @@ class ModuleInputs:
 
     # --- Public methods ---
 
-    def as_tfvars(self) -> str:
+    def as_tfvars(self) -> Dict[str, Any]:
         """
-        Render the inputs that are set as lines of a ``.tfvars`` file.
+        The inputs that are set, as ``.tfvars`` values.
 
-        :return: One ``name = value`` line per input that is set.
+        :return: Each input that is set, by name.
         """
-        return "".join(
-            f"{name} = {json.dumps(value)}\n"
-            for name, value in asdict(self).items()
-            if value is not None
-        )
+        return {
+            name: value for name, value in asdict(self).items() if value is not None
+        }
 
     # --- Private methods ---
 
@@ -261,10 +259,11 @@ class RootModule:
         :param inputs: The module's inputs to set.
         """
         self._remove_init_state()
-        tfvars = f"region = {json.dumps(aws_region)}\n"
+        values = {"region": aws_region}
         if test_role_arn:
-            tfvars += f"role_arn = {json.dumps(test_role_arn)}\n"
-        tfvars += inputs.as_tfvars()
+            values["role_arn"] = test_role_arn
+        values.update(inputs.as_tfvars())
+        tfvars = self._render_tfvars(values)
         with open(osp.join(self._path, "terraform.tfvars"), "w") as tfvars_file:
             tfvars_file.write(tfvars)
         with open(osp.join(self._path, "terraform.tf"), "w") as terraform_file:
@@ -286,6 +285,21 @@ class RootModule:
         LOG.info("%s/terraform.tfvars:\n%s", self._path, tfvars)
 
     # --- Private methods ---
+
+    @staticmethod
+    def _render_tfvars(values: Dict[str, Any]) -> str:
+        """
+        Render values as a ``.tfvars`` file, aligned as ``terraform fmt`` aligns them, so that the
+        pre-commit hook's ``terraform fmt -check -recursive`` passes after a test run.
+
+        :param values: The values, by name. Strings and booleans.
+        :return: One ``name = value`` line per value.
+        """
+        width = max(len(name) for name in values)
+        return "".join(
+            f"{name.ljust(width)} = {json.dumps(value)}\n"
+            for name, value in values.items()
+        )
 
     def _remove_init_state(self) -> None:
         for name in (".terraform", ".terraform.lock.hcl"):
