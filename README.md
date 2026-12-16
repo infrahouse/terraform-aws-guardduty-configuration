@@ -28,7 +28,8 @@ module "guard_duty" {
 }
 ```
 
-Every input added after release 0.3.0 defaults to what 0.3.0 did: a root on 0.3.0 that upgrades and sets no new input
+Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56. Every input added after 0.3.0 defaults
+to what 0.3.0 did: a root on 0.3.0, with hashicorp/aws 6.70 or later, that upgrades the module and sets no new input
 plans no change. [docs/configuration.md](docs/configuration.md) explains each input.
 
 ### Kubernetes on EC2
@@ -79,14 +80,15 @@ InfraHouse's standalone test account, an AWS account outside InfraHouse's organi
 administrator owns a detector there. `TEST_ROLE` in the Makefile names the account's tester role. The test assumes it
 from CI's role, so its session lasts one hour at most; no single Terraform run in the test takes that long.
 
-For each configuration in `tests/test_module.py` (`defaults`, `kubernetes` and `inverted`) and each provider major
-(`~> 5.62` and `~> 6.0`), one after another, the test:
+For each configuration in `tests/test_module.py` (`defaults`, `kubernetes` and `inverted`) and each hashicorp/aws
+version (`6.70.0`, the oldest the module allows, and `~> 6.70`, the latest), one after another, the test:
 
 1. checks that the Region has no GuardDuty detector;
 2. applies `test_data/guardduty-configuration`;
 3. reads the detector with GuardDuty's API (`GetDetector`) and asserts the status of every feature and Runtime
    Monitoring agent setting the module manages, and the finding publishing frequency, against the inputs;
-4. destroys it, and checks that the Region has no detector left.
+4. plans again, and asserts that the plan has no changes;
+5. destroys it, and checks that the Region has no detector left.
 
 Then it checks that an invalid `finding_publishing_frequency` fails at plan.
 
@@ -113,7 +115,7 @@ address you can read, and send a sample finding:
 
 ```bash
 export TF_VAR_notifications_email=you@example.com
-pytest -xvvs --aws-region=us-west-2 --test-role-arn=<TEST_ROLE> --keep-after -k "defaults and aws-6" \
+pytest -xvvs --aws-region=us-west-2 --test-role-arn=<TEST_ROLE> --keep-after -k "defaults and aws-6-latest" \
   tests/test_module.py
 ```
 

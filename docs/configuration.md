@@ -4,6 +4,10 @@ The module manages one GuardDuty detector, in the provider's Region. Besides `no
 inputs choose what the detector monitors. Every input added after release 0.3.0 defaults to what 0.3.0 did, so a
 root on 0.3.0 that upgrades and sets no new input plans no change.
 
+Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56. Older providers plan a change on every
+run once GuardDuty reports a setting the module doesn't declare, such as `RDS_DATA_RISK` under `RDS_LOGIN_EVENTS`,
+and 6.70.0 fixed that ([hashicorp/terraform-provider-aws#50445][provider-50445]). Upgrade the provider first.
+
 | Input | Default | GuardDuty setting |
 |-------|---------|-------------------|
 | `enable_eks_audit_logs` | `null` | Feature `EKS_AUDIT_LOGS` |
@@ -59,3 +63,4 @@ later occurrences of a finding and sends them every six hours by default, or eve
 [gd-fargate-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-ecs-fargate.html
 [gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
 [gd-frequency]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
+[provider-50445]: https://github.com/hashicorp/terraform-provider-aws/issues/50445
