@@ -86,8 +86,9 @@ associated with a known command and control server. AWS names `guarddutyc2activi
 with ([Runtime Monitoring finding types][gd-runtime-findings]). To check, in your own account, that the finding names
 the pod, its container and its process:
 
-1. With kubectl pointed at a cluster that GuardDuty's runtime coverage shows as healthy, resolve the domain from a pod.
-   This pod resolves it every 10 seconds for 15 minutes, then deletes itself:
+1. With kubectl pointed at a cluster whose coverage status is Healthy in GuardDuty's console (Runtime Monitoring, EKS
+   clusters runtime coverage: [Reviewing coverage statistics][gd-eks-coverage]), resolve the domain from a pod. This
+   pod resolves it every 10 seconds for 15 minutes, then deletes itself:
 
    ```bash
    kubectl run guardduty-c2-test --rm -i --restart=Never --image=public.ecr.aws/docker/library/busybox:1.37.0 \
@@ -108,13 +109,16 @@ prints each field, where the finding holds it, and its value. It needs `guarddut
   image), the process (name, executable path and PID) and the domain;
 - 1 when it lacks one of them;
 - 3 when the Region has no such finding;
-- 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain, the finding that names the EC2 instance
-  and nothing below it.
+- 4 when the Region has only `Backdoor:EC2/C&CActivity.B!DNS` for the domain, the finding from DNS logs that names the
+  EC2 instance that queried it ([EC2 finding types][gd-ec2-findings]), and nothing below it;
+- 5 when AWS answers with an error, such as missing credentials or a denied call.
 
 In InfraHouse's test account the runtime finding came 2 minutes 40 seconds after the pod's first request (observed
 on 2026-12-16). [docs/kubernetes.md](docs/kubernetes.md#what-the-runtime-finding-names) shows what it named.
 
 [gd-runtime-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/findings-runtime-monitoring.html
+[gd-eks-coverage]: https://docs.aws.amazon.com/guardduty/latest/ug/eks-runtime-monitoring-coverage.html
+[gd-ec2-findings]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_finding-types-ec2.html
 [gd-eks-agent]: https://docs.aws.amazon.com/guardduty/latest/ug/how-runtime-monitoring-works-eks.html
 [gd-eks-addon-parameters]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty-configure-security-agent-eks-addon.html
 [gd-iac]: https://docs.aws.amazon.com/guardduty/latest/ug/using-iac-with-gdu-automated-agents-runtime-monitoring.html
@@ -198,6 +202,15 @@ evidence to `EVIDENCE_DIR` if you set it:
 
 ```bash
 make test-evidence EVIDENCE_DIR=/tmp/finding-shape-evidence
+```
+
+`make test-keep` keeps what the tests make, for debugging. GuardDuty allows one detector per account and Region, so
+only one test can keep its resources: with all of them, the second configuration of `tests/test_module.py` fails on
+the first one's detector. Give it the test to keep, for example the finding-shape test, and destroy what it kept
+afterwards, as above:
+
+```bash
+make test-keep TESTS=tests/test_finding_shape.py
 ```
 
 <!-- BEGIN_TF_DOCS -->
