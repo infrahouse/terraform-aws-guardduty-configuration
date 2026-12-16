@@ -97,6 +97,11 @@ Also observed in that finding:
 - **The title names only the instance:** "A Command & Control server domain name was queried by EC2 instance …". The
   pod, the container and the process are in the finding's details.
 
+The instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, came too, in a run on 2026-12-16: 3 minutes after the
+pod's first request, before the runtime finding. It named the node that ran both CoreDNS pods, not the pod's node.
+The pod's request went to CoreDNS, and CoreDNS forwarded it to the VPC's resolver, whose DNS logs this finding comes
+from. On a cluster, that finding can name a node where the workload doesn't run.
+
 ### As the new Security Hub returns it
 
 The new Security Hub receives findings from GuardDuty, in OCSF ([What is AWS Security Hub?][sh-what-is]). In the same

@@ -156,8 +156,8 @@ no cluster:
    5. It runs a Deployment whose container resolves `guarddutyc2activityb.com` every 10 seconds, waits for the
       cluster's `Backdoor:Runtime/C&CActivity.B!DNS` finding, and runs the check on it. It asserts that the finding
       names the test's cluster, pod, namespace, container and image, and one of the cluster's nodes.
-   6. It records the instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, for the same node, if GuardDuty has
-      produced it. By default it doesn't wait for it.
+   6. It records the instance-only finding, `Backdoor:EC2/C&CActivity.B!DNS`, for the test domain on any node of the
+      cluster, if GuardDuty has produced it. By default it doesn't wait for it.
    7. It reads the runtime finding through the new Security Hub's `GetFindingsV2`, and fails if it doesn't arrive
       within 30 minutes. It records which of the check's values Security Hub's finding holds, and where.
    8. It destroys what it made, and checks that the Region has no detector and no Security Hub. Then the fixtures
