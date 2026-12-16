@@ -12,7 +12,7 @@ variable "role_arn" {
   type        = string
   default     = null
   validation {
-    condition     = var.role_arn == null || can(regex("^arn:aws:iam::[0-9]{12}:role/", var.role_arn))
+    condition     = var.role_arn == null ? true : can(regex("^arn:aws:iam::[0-9]{12}:role/", var.role_arn))
     error_message = "role_arn must be a valid IAM role ARN or null."
   }
 }
