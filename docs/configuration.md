@@ -95,7 +95,7 @@ the same setting ([Integrating with AWS Security Hub CSPM][gd-securityhub]).
 ## `tags`
 
 The tags go on the detector, the module's only resource that takes tags. The module adds two tags of its own:
-`created_by_module`, which is `infrahouse/guardduty-configuration/aws`, and `module_version`, the module's version.
+`created_by_module`, which names the module, and `module_version`, the module's version.
 It merges `tags` over them, so a tag of yours with the same key wins. With the example above, the detector has three
 tags: `created_by_module`, `module_version` and `environment`.
 
