@@ -1,7 +1,7 @@
 .DEFAULT_GOAL := help
 
 TEST_REGION="us-west-2"
-TEST_ROLE="arn:aws:iam::303467602807:role/guardduty-configuration-tester"
+TEST_ROLE="arn:aws:iam::784892938768:role/guardduty-configuration-tester"
 
 define PRINT_HELP_PYSCRIPT
 import re, sys
@@ -26,11 +26,7 @@ install-hooks:  ## Install repo hooks
 
 
 .PHONY: test
-test:  ## Does nothing: the test needs an account with no GuardDuty detector (README, "Testing")
-	@echo "make test does nothing in this repository. The test creates a GuardDuty detector, and the CI's test"
-	@echo "account already has one in every region it may use, owned by the organization. To test the module, follow"
-	@echo "README.md, \"Testing\": make test-clean TEST_REGION=<region> TEST_ROLE=<role ARN>, in an account with no"
-	@echo "GuardDuty detector."
+test: test-clean  ## Run the test and destroy its resources (CI runs this)
 
 .PHONY: test-keep
 test-keep:  ## Run a test and keep resources

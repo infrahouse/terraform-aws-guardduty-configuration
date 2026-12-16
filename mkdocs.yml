@@ -36,6 +36,8 @@ theme:
 
 nav:
   - Home: index.md
+  - Configuration: configuration.md
+  - Kubernetes: kubernetes.md
 
 markdown_extensions:
   - pymdownx.highlight:
