@@ -17,6 +17,7 @@ from scripts.check_finding_shape import (
     INSTANCE_FINDING_TYPE,
     RUNTIME_FINDING_TYPE,
     TEST_DOMAIN,
+    FindingShape,
     FindingShapeCheck,
     GuardDutyFindings,
 )
@@ -334,7 +335,9 @@ def test_finding_shape(
                     )
 
                     # 7. The same finding, as the new Security Hub returns it. Its values are
-                    # found by value, wherever the document holds them, and recorded.
+                    # found by value, wherever the document holds them, and recorded. GuardDuty
+                    # updates the finding as the requests go on, and the process changes with each
+                    # one, so Security Hub's copy is compared with GuardDuty's read at the same time.
                     def in_security_hub() -> Tuple[Optional[Dict[str, Any]], str]:
                         found = security_hub.finding_with(finding["Id"])
                         return found, ("found" if found else "not there yet")
@@ -353,7 +356,11 @@ def test_finding_shape(
                         },
                     )
                     evidence.write("securityhub-finding.json", {"Findings": [document]})
-                    rows, table = security_hub.field_table(document, shape.values)
+                    latest = guardduty.get_findings(detector_ids[0], [finding["Id"]])
+                    evidence.write("guardduty-runtime-finding-latest.json", latest)
+                    rows, table = security_hub.field_table(
+                        document, FindingShape(latest["Findings"][0]).values
+                    )
                     evidence.record(
                         "field_table",
                         dict(evidence.summary["field_table"], securityhub=rows),
