@@ -2,7 +2,7 @@
 
 The module manages one GuardDuty detector, in the provider's Region. Besides `tags`, its inputs
 choose what the detector monitors. Every input added after release 0.3.0 defaults to what 0.3.0 did, so a
-root on 0.3.0 that upgrades and sets no new input plans no change.
+root on 0.3.0 that upgrades and sets no new input plans no change to the detector or its features.
 
 Releases after 0.3.0 require hashicorp/aws 6.70 or later; 0.3.0 allowed 5.56. Older providers plan a change on every
 run once GuardDuty reports a setting the module doesn't declare, such as `RDS_DATA_RISK` under `RDS_LOGIN_EVENTS`,
