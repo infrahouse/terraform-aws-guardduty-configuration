@@ -254,27 +254,40 @@ def test_finding_shape(
                     assert values["container name"] == WORKLOAD_CONTAINER
                     assert values["container image"] == WORKLOAD_IMAGE
 
-                    # 6. The instance-only finding for the node, if GuardDuty produced it. It is
-                    # recorded, and waited for only up to --instance-finding-wait minutes after
-                    # the first DNS request.
+                    # 6. The instance-only finding for the same DNS requests, if GuardDuty produced
+                    # it. It comes from the VPC's DNS logs, so it names the node whose CoreDNS pod
+                    # forwarded the request, which need not be the pod's node: it is looked for on
+                    # every node of the cluster. It is recorded, and waited for only up to
+                    # --instance-finding-wait minutes after the first DNS request.
                     deadline = datetime.fromisoformat(
                         container["state"]["running"]["startedAt"]
                     ) + timedelta(minutes=instance_finding_wait)
-                    node = values["node"]
 
                     def instance_finding() -> Tuple[Optional[Dict[str, Any]], str]:
-                        found = findings.newest(
-                            INSTANCE_FINDING_TYPE, TEST_DOMAIN, instance_id=node
+                        found = [
+                            candidate
+                            for candidate in (
+                                findings.newest(
+                                    INSTANCE_FINDING_TYPE, TEST_DOMAIN, instance_id=node
+                                )
+                                for node in nodes.values()
+                            )
+                            if candidate is not None
+                        ]
+                        if not found:
+                            return None, "none yet"
+                        newest = max(
+                            found, key=lambda candidate: candidate["UpdatedAt"]
                         )
-                        return found, (
-                            f"finding {found['Id']}" if found else "none yet"
-                        )
+                        return newest, f"finding {newest['Id']}"
 
                     instance = BoundedWait(
-                        f"the {INSTANCE_FINDING_TYPE} finding of instance {node}",
+                        f"the {INSTANCE_FINDING_TYPE} finding of a node of cluster "
+                        f"{cluster_name}",
                         max((deadline - datetime.now(timezone.utc)).total_seconds(), 0),
                         FINDING_INTERVAL,
                     ).until(instance_finding, fail=False)
+                    dns_nodes = kubernetes.pod_nodes("kube-system", "k8s-app=kube-dns")
                     if instance is None:
                         evidence.record_timing(
                             "instance_finding",
@@ -287,6 +300,9 @@ def test_finding_shape(
                             },
                         )
                     else:
+                        instance_id = instance["Resource"]["InstanceDetails"][
+                            "InstanceId"
+                        ]
                         evidence.record_timing(
                             "instance_finding",
                             {
@@ -294,10 +310,28 @@ def test_finding_shape(
                                 "first_read_at": Evidence.now(),
                             },
                         )
+                        evidence.record(
+                            "instance_finding",
+                            {
+                                "instance_is_the_pods_node": instance_id
+                                == values["node"],
+                                "instance_runs_coredns": instance_id
+                                in {nodes[name] for name in dns_nodes},
+                            },
+                        )
                         evidence.write(
                             "guardduty-instance-finding.json",
                             guardduty.get_findings(detector_ids[0], [instance["Id"]]),
                         )
+                    evidence.record(
+                        "nodes",
+                        {
+                            "pods_node": values["node"],
+                            "coredns_nodes": sorted(
+                                {nodes[name] for name in dns_nodes}
+                            ),
+                        },
+                    )
 
                     # 7. The same finding, as the new Security Hub returns it. Its values are
                     # found by value, wherever the document holds them, and recorded.

@@ -339,6 +339,24 @@ class KubernetesApi:
             for node in nodes["items"]
         }
 
+    def pod_nodes(self, namespace: str, selector: str) -> List[str]:
+        """
+        The nodes the pods of a label selector run on.
+
+        :param namespace: The pods' namespace.
+        :param selector: A label selector, such as ``k8s-app=kube-dns``.
+        :return: The names of the pods' nodes, one per pod that has a node.
+        :raise KubernetesApiError: If the API answers with an error.
+        """
+        pods = self.get(
+            f"/api/v1/namespaces/{namespace}/pods?labelSelector={quote(selector)}"
+        ) or {"items": []}
+        return [
+            pod["spec"]["nodeName"]
+            for pod in pods["items"]
+            if pod.get("spec", {}).get("nodeName")
+        ]
+
     def post(self, path: str, body: Dict[str, Any]) -> Dict[str, Any]:
         """
         Create an object.
