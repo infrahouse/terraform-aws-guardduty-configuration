@@ -15,10 +15,9 @@ module "guard_duty" {
 }
 ```
 
-Use it in an account without EKS clusters for GuardDuty's agent, or to start from GuardDuty's own settings. The
-module turns on its four features and Runtime Monitoring, and GuardDuty manages its agent on the account's SSM-managed
-EC2 instances. EKS audit logs and the finding publishing frequency stay as GuardDuty sets them on a new detector:
-enabled, and `SIX_HOURS`.
+Use it in an account without EKS clusters for GuardDuty's agent. The module turns on its four features and Runtime
+Monitoring, and GuardDuty manages its agent on the account's SSM-managed EC2 instances. EKS audit logs and the
+finding publishing frequency stay as GuardDuty sets them on a new detector: enabled, and `SIX_HOURS`.
 
 ## Kubernetes on EC2
 
