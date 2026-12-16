@@ -103,6 +103,12 @@ class ModuleInputs:
 
     @staticmethod
     def _status(enabled: bool) -> str:
+        """
+        Turn an ``enable_*`` input into the status GuardDuty's ``GetDetector`` reports for it.
+
+        :param enabled: The input's value.
+        :return: ``ENABLED`` if it is true, ``DISABLED`` otherwise.
+        """
         return ENABLED if enabled else DISABLED
 
 
@@ -341,6 +347,13 @@ class RootModule:
         return result
 
     def _remove_init_state(self) -> None:
+        """
+        Remove the ``.terraform`` directory and ``.terraform.lock.hcl`` an earlier ``terraform init``
+        left in the root, so the next ``terraform init`` installs the provider version
+        ``terraform.tf`` asks for, not the one the lock file holds. Missing ones are skipped.
+
+        :return: Nothing.
+        """
         for name in (".terraform", ".terraform.lock.hcl"):
             state = osp.join(self._path, name)
             if osp.isdir(state):
