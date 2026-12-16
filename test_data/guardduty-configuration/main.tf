@@ -1,6 +1,5 @@
 module "guard_duty" {
-  source              = "./../../"
-  notifications_email = var.notifications_email
+  source = "./../../"
 
   enable_eks_audit_logs               = var.enable_eks_audit_logs
   enable_eks_addon_management         = var.enable_eks_addon_management

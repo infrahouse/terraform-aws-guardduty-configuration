@@ -5,11 +5,6 @@ variable "region" {}
 variable "role_arn" {
   default = null
 }
-variable "notifications_email" {
-  description = "Where the findings topic sends email. Set TF_VAR_notifications_email to receive the test's mail."
-  type        = string
-  default     = "dev@infrahouse.com"
-}
 
 # The module's inputs the test sets. null leaves one unset, so the module's default applies.
 variable "enable_eks_audit_logs" {

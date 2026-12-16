@@ -54,8 +54,9 @@ def test_module(
     guardduty: GuardDuty,
 ) -> None:
     """
-    Apply the module, check every setting it manages through GuardDuty's API, check that a second
-    plan has no changes, destroy it, and check that the Region has no detector left.
+    Apply the module, check every setting it manages through GuardDuty's API, check that it manages
+    nothing but GuardDuty and that a second plan has no changes, destroy it, and check that the
+    Region has no detector left.
     """
     inputs = CONFIGURATIONS[configuration]
     assert guardduty.detector_ids == [], (
@@ -81,6 +82,15 @@ def test_module(
             "The detector doesn't match the module's inputs "
             f"({configuration}, hashicorp/aws {aws_provider_version})"
         )
+        # No notification path: findings stay in GuardDuty, and reach LoopProof through Security Hub.
+        not_guardduty = [
+            address
+            for address in root.managed_resources()
+            if not address.startswith("module.guard_duty.aws_guardduty_")
+        ]
+        assert (
+            not_guardduty == []
+        ), f"The module manages more than GuardDuty: {not_guardduty}"
         # GuardDuty adds settings of its own, such as RDS_DATA_RISK; they must not show as a change.
         assert root.pending_changes() is None, (
             "A plan after the apply has changes "

@@ -219,6 +219,20 @@ class RootModule:
 
     # --- Public methods ---
 
+    def managed_resources(self) -> List[str]:
+        """
+        The managed resources in the root's state: ``terraform state list``, without data sources.
+
+        :return: Their addresses.
+        :raise CalledProcessError: If ``terraform state list`` fails.
+        """
+        result = self._terraform("state", "list")
+        return [
+            address
+            for address in result.stdout.split()
+            if not (address.startswith("data.") or ".data." in address)
+        ]
+
     def pending_changes(self) -> Optional[str]:
         """
         Plan the root, as it was last initialized, against what is deployed.
