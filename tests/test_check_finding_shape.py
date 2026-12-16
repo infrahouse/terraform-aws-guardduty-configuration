@@ -4,6 +4,7 @@ GuardDuty client holds the findings.
 """
 
 import copy
+import io
 import json
 from typing import Any, Dict, Iterator, List, Optional, Sequence
 
@@ -239,13 +240,16 @@ class FakeGuardDuty:
 
 def check(findings: List[Dict[str, Any]], **kwargs: Any) -> FindingShape:
     """
-    Run the check on a Region with the given findings.
+    Run the check on a Region with the given findings. What it prints is dropped, so that the
+    tests' output doesn't show made-up field tables.
 
     :param findings: The Region's findings.
     :param kwargs: More arguments of :class:`FindingShapeCheck`.
     :return: The shape of the finding it checked.
     """
-    return FindingShapeCheck(FakeGuardDuty(findings), REGION, **kwargs).run()
+    return FindingShapeCheck(FakeGuardDuty(findings), REGION, **kwargs).run(
+        out=io.StringIO()
+    )
 
 
 def test_required_fields_are_the_fields_of_this_test() -> None:
@@ -255,11 +259,12 @@ def test_required_fields_are_the_fields_of_this_test() -> None:
     assert {field.label: list(field.paths) for field in REQUIRED_FIELDS} == FIELD_PATHS
 
 
-def test_complete_finding_passes(capsys: pytest.CaptureFixture) -> None:
+def test_complete_finding_passes() -> None:
     """
     A runtime finding that names every field passes, and the check prints every field's value.
     """
-    shape = check([runtime_finding()])
+    out = io.StringIO()
+    shape = FindingShapeCheck(FakeGuardDuty([runtime_finding()]), REGION).run(out=out)
 
     assert shape.finding_id == "runtime-1"
     assert shape.missing == []
@@ -277,7 +282,7 @@ def test_complete_finding_passes(capsys: pytest.CaptureFixture) -> None:
         "process PID": 4242,
         "domain": TEST_DOMAIN,
     }
-    output = capsys.readouterr().out
+    output = out.getvalue()
     assert "runtime-1" in output
     for value in values.values():
         assert str(value) in output
@@ -401,7 +406,9 @@ def test_no_detector_fails() -> None:
     A Region without a GuardDuty detector has no finding, and the message says why.
     """
     with pytest.raises(NoRuntimeFindingError) as error:
-        FindingShapeCheck(FakeGuardDuty([], detector_ids=()), REGION).run()
+        FindingShapeCheck(FakeGuardDuty([], detector_ids=()), REGION).run(
+            out=io.StringIO()
+        )
 
     assert "no GuardDuty detector" in str(error.value)
 
@@ -487,7 +494,7 @@ def test_only_finding_types_of_the_check_are_listed() -> None:
     client = FakeGuardDuty([instance_finding()])
 
     with pytest.raises(InstanceOnlyFindingError):
-        FindingShapeCheck(client, REGION).run()
+        FindingShapeCheck(client, REGION).run(out=io.StringIO())
 
     assert [
         criteria["Criterion"]["type"]["Equals"]

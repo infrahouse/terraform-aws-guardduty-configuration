@@ -176,7 +176,7 @@ class GuardDuty:
         """
         ids = []
         for page in self._client.get_paginator("list_detectors").paginate():
-            ids.extend(page["DetectorIds"])
+            ids.extend(page.get("DetectorIds", []))
         return ids
 
     # --- Public methods ---
@@ -203,7 +203,8 @@ class GuardDuty:
                 ]
             },
         )
-        resources = response["Resources"]
+        # ListCoverage leaves Resources out when there is none.
+        resources = response.get("Resources", [])
         return resources[0] if resources else None
 
     def get_findings(self, detector_id: str, finding_ids: List[str]) -> Dict[str, Any]:

@@ -265,7 +265,8 @@ class FindingShape:
 
 class GuardDutyFindings:
     """
-    The findings of one Region, read through GuardDuty's API.
+    The findings of one Region, read through GuardDuty's API. A list the API leaves out of a
+    response counts as empty.
     """
 
     def __init__(self, client: Any):
@@ -283,7 +284,7 @@ class GuardDutyFindings:
         """
         ids: List[str] = []
         for page in self._client.get_paginator("list_detectors").paginate():
-            ids.extend(page["DetectorIds"])
+            ids.extend(page.get("DetectorIds", []))
         return ids
 
     # --- Public methods ---
@@ -333,14 +334,14 @@ class GuardDutyFindings:
             SortCriteria={"AttributeName": "updatedAt", "OrderBy": "DESC"},
         )
         for page in pages:
-            ids = page["FindingIds"]
+            ids = page.get("FindingIds", [])
             for start in range(0, len(ids), GET_FINDINGS_MAX_IDS):
                 response = self._client.get_findings(
                     DetectorId=detector_id,
                     FindingIds=ids[start : start + GET_FINDINGS_MAX_IDS],
                 )
                 yield from sorted(
-                    response["Findings"],
+                    response.get("Findings", []),
                     key=lambda finding: finding["UpdatedAt"],
                     reverse=True,
                 )
