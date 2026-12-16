@@ -31,8 +31,8 @@ resource "aws_guardduty_detector_feature" "eks_audit_logs" {
 
 # This block to workaround a bug
 # https://github.com/hashicorp/terraform-provider-aws/issues/36400
-# Provider 5 compares additional_configuration as a list, so the blocks stay in the order GuardDuty
-# returns them. Provider 6.18.0 fixed it; the module still supports provider 5.
+# Provider 6.18.0 fixed it, and the module requires 6.70 or later. The resource stays separate so that
+# its address in existing state doesn't change.
 
 resource "aws_guardduty_detector_feature" "RUNTIME_MONITORING" {
   detector_id = aws_guardduty_detector.main.id
