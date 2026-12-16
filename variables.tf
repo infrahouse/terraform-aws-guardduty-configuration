@@ -49,7 +49,7 @@ variable "enable_eks_audit_logs" {
 variable "finding_publishing_frequency" {
   description = <<-EOT
     How often GuardDuty sends new observations of an existing finding to EventBridge and to Security
-    Hub: FIFTEEN_MINUTES, ONE_HOUR or SIX_HOURS. A new finding is sent right away whatever this is.
+    Hub: FIFTEEN_MINUTES, ONE_HOUR or SIX_HOURS. A new finding is sent in near real time whatever this is.
     null, the default, leaves it as GuardDuty sets it: SIX_HOURS on a new detector.
   EOT
   type        = string
