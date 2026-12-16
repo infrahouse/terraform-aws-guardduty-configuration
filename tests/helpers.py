@@ -181,6 +181,45 @@ class GuardDuty:
 
     # --- Public methods ---
 
+    def cluster_coverage(
+        self, detector_id: str, cluster_name: str
+    ) -> Optional[Dict[str, Any]]:
+        """
+        Runtime Monitoring's coverage of an EKS cluster, read with ``ListCoverage``.
+
+        :param detector_id: The detector's ID.
+        :param cluster_name: The cluster's name.
+        :return: The cluster's coverage, as ``ListCoverage`` returns it, or ``None`` if GuardDuty
+            doesn't list the cluster.
+        """
+        response = self._client.list_coverage(
+            DetectorId=detector_id,
+            FilterCriteria={
+                "FilterCriterion": [
+                    {
+                        "CriterionKey": "EKS_CLUSTER_NAME",
+                        "FilterCondition": {"Equals": [cluster_name]},
+                    }
+                ]
+            },
+        )
+        resources = response["Resources"]
+        return resources[0] if resources else None
+
+    def get_findings(self, detector_id: str, finding_ids: List[str]) -> Dict[str, Any]:
+        """
+        Read findings with ``GetFindings``.
+
+        :param detector_id: The detector's ID.
+        :param finding_ids: The findings' IDs, 50 at most.
+        :return: GetFindings' response, without its ``ResponseMetadata``.
+        """
+        response = self._client.get_findings(
+            DetectorId=detector_id, FindingIds=finding_ids
+        )
+        response.pop("ResponseMetadata", None)
+        return response
+
     def read(self, detector_id: str) -> DetectorState:
         """
         Read a detector with ``GetDetector``.
