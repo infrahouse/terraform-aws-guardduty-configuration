@@ -137,9 +137,10 @@ count (observed on 2026-12-16). GuardDuty also sends each finding to EventBridge
 `GetFindings` documents, as the event's `detail`
 ([Processing GuardDuty findings with Amazon EventBridge][gd-eventbridge]).
 
-Security Hub's copy lists `container` in `metadata.profiles`: OCSF's container profile, which adds a `container`
-object with the container's `name` and `image` ([OCSF 1.8.0 container profile][ocsf-container]). In each of the three
-runs, the copy had no `container` object (observed on 2026-12-16).
+In each of the three runs, Security Hub's copy listed `container` in `metadata.profiles`, and had no `container`
+object (observed on 2026-12-16). `container` is OCSF's container profile, which adds a `container` attribute of type
+Container ([OCSF 1.8.0 container profile][ocsf-container]). A Container object has the container's `name` and `image`
+([OCSF 1.8.0 Container object][ocsf-container-object]).
 
 ### Check it in your account
 
@@ -237,4 +238,5 @@ doesn't say that deleting the detector, which is what destroying this module doe
 [gd-aggregation]: https://docs.aws.amazon.com/guardduty/latest/ug/finding-aggregation.html
 [gd-eventbridge]: https://docs.aws.amazon.com/guardduty/latest/ug/guardduty_findings_eventbridge.html
 [ocsf-container]: https://schema.ocsf.io/1.8.0/profiles/container
+[ocsf-container-object]: https://schema.ocsf.io/1.8.0/objects/container
 [repository]: https://github.com/infrahouse/terraform-aws-guardduty-configuration
