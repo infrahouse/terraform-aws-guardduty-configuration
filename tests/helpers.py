@@ -292,9 +292,7 @@ class RootModule:
         with open(osp.join(self._path, "terraform.tfvars"), "w") as tfvars_file:
             tfvars_file.write(tfvars)
         with open(osp.join(self._path, "terraform.tf"), "w") as terraform_file:
-            terraform_file.write(
-                dedent(
-                    f"""
+            terraform_file.write(dedent(f"""
                     terraform {{
                       //noinspection HILUnresolvedReference
                       required_providers {{
@@ -304,9 +302,7 @@ class RootModule:
                         }}
                       }}
                     }}
-                    """
-                )
-            )
+                    """))
         LOG.info("%s/terraform.tfvars:\n%s", self._path, tfvars)
 
     # --- Private methods ---
