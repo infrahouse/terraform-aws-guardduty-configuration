@@ -28,7 +28,8 @@ CLUSTER = "pytest-eks-0a1b2c3d"
 INSTANCE_ID = "i-0123456789abcdef0"
 IMAGE = "public.ecr.aws/docker/library/busybox:1.37.0"
 
-# Where each required field sits in the findings below, as GetFindings returns them.
+# Where each required field sits in the findings below, as GetFindings returns them. The first real
+# finding (2026-12-16) held the container in the workload's Containers and had no ContainerDetails.
 FIELD_PATHS = {
     "cluster": ["Resource.EksClusterDetails.Name"],
     "node": ["Resource.InstanceDetails.InstanceId"],
@@ -38,12 +39,10 @@ FIELD_PATHS = {
     ],
     "workload type": ["Resource.KubernetesDetails.KubernetesWorkloadDetails.Type"],
     "container name": [
-        "Resource.ContainerDetails.Name",
-        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Name",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Name"
     ],
     "container image": [
-        "Resource.ContainerDetails.Image",
-        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Image",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Image"
     ],
     "process name": ["Service.RuntimeDetails.Process.Name"],
     "process executable path": ["Service.RuntimeDetails.Process.ExecutablePath"],
@@ -60,7 +59,7 @@ def runtime_finding(
 ) -> Dict[str, Any]:
     """
     A ``Backdoor:Runtime/C&CActivity.B!DNS`` finding that names every field, as GetFindings
-    returns it.
+    returns it: the members the first real finding had (2026-12-16), with made-up values.
 
     :param finding_id: The finding's ID.
     :param updated_at: When GuardDuty last updated it.
@@ -68,7 +67,6 @@ def runtime_finding(
     :param domain: The domain the process resolved.
     :return: The finding.
     """
-    container = {"Name": "resolver", "Image": IMAGE}
     return {
         "Id": finding_id,
         "Type": RUNTIME_FINDING_TYPE,
@@ -81,13 +79,21 @@ def runtime_finding(
             "InstanceDetails": {"InstanceId": INSTANCE_ID, "InstanceType": "t3.medium"},
             "KubernetesDetails": {
                 "KubernetesWorkloadDetails": {
-                    "Name": "c2-dns",
+                    "Name": "c2-dns-5d8f7c9b4-x2x7q",
+                    "Type": "pods",
+                    "Uid": "0b9a7e1c-3f5d-4c2a-9e8b-7a6d5c4b3a21",
                     "Namespace": "finding-shape",
-                    "Type": "deployments",
-                    "Containers": [dict(container)],
+                    "Containers": [
+                        {
+                            "ContainerRuntime": "containerd",
+                            "Id": "0123abcd",
+                            "Name": "resolver",
+                            "Image": IMAGE,
+                            "ImagePrefix": "public.ecr.aws/docker/library",
+                        }
+                    ],
                 }
             },
-            "ContainerDetails": dict(container, Id="0123abcd"),
         },
         "Service": {
             "Action": {
@@ -97,8 +103,9 @@ def runtime_finding(
             "RuntimeDetails": {
                 "Process": {
                     "Name": "nslookup",
-                    "ExecutablePath": "/bin/busybox",
+                    "ExecutablePath": "/bin/nslookup",
                     "Pid": 4242,
+                    "NamespacePid": 13,
                 }
             },
             "AdditionalInfo": {"Value": "{}", "Type": "default"},
@@ -272,13 +279,13 @@ def test_complete_finding_passes() -> None:
     assert values == {
         "cluster": CLUSTER,
         "node": INSTANCE_ID,
-        "workload name": "c2-dns",
+        "workload name": "c2-dns-5d8f7c9b4-x2x7q",
         "workload namespace": "finding-shape",
-        "workload type": "deployments",
+        "workload type": "pods",
         "container name": "resolver",
         "container image": IMAGE,
         "process name": "nslookup",
-        "process executable path": "/bin/busybox",
+        "process executable path": "/bin/nslookup",
         "process PID": 4242,
         "domain": TEST_DOMAIN,
     }
@@ -302,31 +309,25 @@ def test_table_has_field_path_and_value() -> None:
     rows = [[cell.strip() for cell in line.strip("|").split("|")] for line in table[2:]]
     assert len(rows) == len(REQUIRED_FIELDS)
     assert ["process PID", "Service.RuntimeDetails.Process.Pid", "4242"] in rows
-    assert ["container name", "Resource.ContainerDetails.Name", "resolver"] in rows
+    assert [
+        "container name",
+        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers[0].Name",
+        "resolver",
+    ] in rows
 
 
-@pytest.mark.parametrize(
-    "container_path",
-    [
-        "Resource.ContainerDetails",
-        "Resource.KubernetesDetails.KubernetesWorkloadDetails.Containers",
-    ],
-)
-def test_container_in_either_member_passes(container_path: str) -> None:
+def test_container_details_are_not_read() -> None:
     """
-    The container is read from ``Resource.ContainerDetails`` or from the workload's
-    ``Containers``, and the table says which one held it.
+    The container is read from the workload's ``Containers``, where the first real finding held
+    it. ``Resource.ContainerDetails``, which that finding didn't have, doesn't count.
     """
-    shape = check([without(runtime_finding(), [container_path])])
+    finding = without(runtime_finding(), FIELD_PATHS["container name"])
+    finding["Resource"]["ContainerDetails"] = {"Name": "resolver", "Image": IMAGE}
 
-    assert shape.missing == []
-    holders = {
-        value.path
-        for value in shape.values
-        if value.field.label.startswith("container")
-    }
-    assert len(holders) == 2
-    assert all(not holder.startswith(container_path) for holder in holders)
+    with pytest.raises(MissingFieldsError) as error:
+        check([finding])
+
+    assert "container name" in str(error.value)
 
 
 @pytest.mark.parametrize("label", list(FIELD_PATHS), ids=list(FIELD_PATHS))

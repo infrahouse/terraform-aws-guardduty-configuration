@@ -119,14 +119,10 @@ REQUIRED_FIELDS = (
     Field("workload name", (f"{WORKLOAD}.Name",)),
     Field("workload namespace", (f"{WORKLOAD}.Namespace",)),
     Field("workload type", (f"{WORKLOAD}.Type",)),
-    Field(
-        "container name",
-        ("Resource.ContainerDetails.Name", f"{WORKLOAD}.Containers[0].Name"),
-    ),
-    Field(
-        "container image",
-        ("Resource.ContainerDetails.Image", f"{WORKLOAD}.Containers[0].Image"),
-    ),
+    # The first real finding (2026-12-16) held the container here, and had no
+    # Resource.ContainerDetails.
+    Field("container name", (f"{WORKLOAD}.Containers[0].Name",)),
+    Field("container image", (f"{WORKLOAD}.Containers[0].Image",)),
     Field("process name", (f"{PROCESS}.Name",)),
     Field("process executable path", (f"{PROCESS}.ExecutablePath",)),
     Field("process PID", (f"{PROCESS}.Pid",)),
