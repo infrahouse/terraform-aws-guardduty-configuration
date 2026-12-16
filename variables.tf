@@ -64,7 +64,7 @@ variable "finding_publishing_frequency" {
     )
     error_message = <<-EOT
       finding_publishing_frequency must be one of FIFTEEN_MINUTES, ONE_HOUR or SIX_HOURS, or null to
-      leave it as GuardDuty sets it. Got: ${var.finding_publishing_frequency}.
+      leave it as GuardDuty sets it. Got: ${jsonencode(var.finding_publishing_frequency)}.
     EOT
   }
 }
