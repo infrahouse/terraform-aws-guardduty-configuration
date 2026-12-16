@@ -246,10 +246,10 @@ def test_finding_shape(
                         f"the cluster: {nodes}"
                     )
                     assert values["workload namespace"] == WORKLOAD_NAMESPACE
-                    assert values["workload name"] in (
-                        WORKLOAD_NAME,
-                        pod["metadata"]["name"],
-                    )
+                    # The first real finding (2026-12-16) named the workload as the pod, not as
+                    # its Deployment.
+                    assert values["workload name"] == pod["metadata"]["name"]
+                    assert values["workload type"] == "pods"
                     assert values["container name"] == WORKLOAD_CONTAINER
                     assert values["container image"] == WORKLOAD_IMAGE
 
@@ -300,17 +300,16 @@ def test_finding_shape(
 
                     # 7. The same finding, as the new Security Hub returns it. Its values are
                     # found by value, wherever the document holds them, and recorded.
+                    def in_security_hub() -> Tuple[Optional[Dict[str, Any]], str]:
+                        found = security_hub.finding_with(finding["Id"])
+                        return found, ("found" if found else "not there yet")
+
                     document = BoundedWait(
                         f"GuardDuty's finding {finding['Id']} in the new Security Hub "
                         "(GetFindingsV2)",
                         SECURITY_HUB_TIMEOUT,
                         FINDING_INTERVAL,
-                    ).until(
-                        lambda: (
-                            security_hub.finding_with(finding["Id"]),
-                            "not there yet",
-                        )
-                    )
+                    ).until(in_security_hub)
                     evidence.record_timing(
                         "securityhub_finding",
                         {
