@@ -17,9 +17,8 @@ The module's 7 resources:
 GuardDuty itself then deploys its agent as the EKS add-on `aws-guardduty-agent` to every EKS cluster in the account
 and Region, new ones included, unless a cluster is tagged `GuardDutyManaged = false`
 ([Deploying the security agent to Amazon EKS][gd-eks-agent]). It creates a VPC endpoint and a security group for the
-agent ([Using IaC with automated agents][gd-iac]). The
-[Kubernetes](https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/) page says what the
-add-on does to a cluster.
+agent ([Using IaC with automated agents][gd-iac]). The [Kubernetes][kubernetes] page says what the add-on does to a
+cluster.
 
 ## Prerequisites
 
@@ -54,15 +53,14 @@ terraform apply
 
 The plan has 7 resources to add. GuardDuty reports a cluster's runtime coverage in its console (Runtime Monitoring,
 EKS clusters runtime coverage) and with `ListCoverage` ([Reviewing coverage statistics][gd-eks-coverage]). In
-InfraHouse's test, the cluster's coverage was Healthy 8 to 30 minutes after the apply (observed on 2026-12-16). To
-check that a runtime finding names the pod, its container and its process, follow
-[Check it in your account](https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#check-it-in-your-account).
+InfraHouse's test runs, GuardDuty reported the cluster Healthy 8 to 30 minutes after the module's apply (observed on
+2026-12-16). To check that a runtime finding names the pod, its container and its process, follow
+[Check it in your account][check-it].
 
 ## Remove it
 
-Read [Teardown](https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#teardown) first:
-turning the add-on management off doesn't remove the add-on from the clusters, and GuardDuty's VPC endpoint can keep
-a VPC from being destroyed. Then:
+Read [Teardown][teardown] first: turning the add-on management off doesn't remove the add-on from the clusters, and
+GuardDuty's VPC endpoint can keep a VPC from being destroyed. Then:
 
 ```bash
 terraform destroy
@@ -84,3 +82,6 @@ This deletes the detector ([DeleteDetector][gd-delete-detector]).
 [gd-eks-tags]: https://docs.aws.amazon.com/guardduty/latest/ug/managing-gdu-agent-eks-automatically.html
 [gd-eks-coverage]: https://docs.aws.amazon.com/guardduty/latest/ug/eks-runtime-monitoring-coverage.html
 [gd-delete-detector]: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_DeleteDetector.html
+[kubernetes]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/
+[check-it]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#check-it-in-your-account
+[teardown]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#teardown

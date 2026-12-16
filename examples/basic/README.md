@@ -57,8 +57,7 @@ terraform destroy
 
 This deletes the detector ([DeleteDetector][gd-delete-detector]). Turning GuardDuty's agent management off doesn't
 remove the agents it installed, and its VPC endpoint can keep a VPC from being destroyed: see
-[Disabling, uninstalling, and resource cleanup][gd-cleanup] and the documentation's
-[Teardown](https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#teardown).
+[Disabling, uninstalling, and resource cleanup][gd-cleanup] and the documentation's [Teardown][teardown].
 
 ## Outputs
 
@@ -73,3 +72,4 @@ remove the agents it installed, and its VPC endpoint can keep a VPC from being d
 [gd-get-detector]: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_GetDetector.html
 [gd-delete-detector]: https://docs.aws.amazon.com/guardduty/latest/APIReference/API_DeleteDetector.html
 [gd-cleanup]: https://docs.aws.amazon.com/guardduty/latest/ug/runtime-monitoring-agent-resource-clean-up.html
+[teardown]: https://infrahouse.github.io/terraform-aws-guardduty-configuration/kubernetes/#teardown
