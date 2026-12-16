@@ -18,7 +18,9 @@ GuardDuty sends updates of a finding.
 It exists so that a finding from a pod says which pod it was. GuardDuty's finding from DNS logs,
 `Backdoor:EC2/C&CActivity.B!DNS`, names the EC2 instance that queried the domain ([EC2 finding types][gd-ec2-findings]),
 and one Kubernetes node can run many pods. With Runtime Monitoring's agent on an EKS cluster, GuardDuty's finding names
-the pod, its container and its process, as this repository's test shows ([Kubernetes][kubernetes]).
+the pod, its container and its process, as this repository's test shows ([Kubernetes][kubernetes]). The defaults
+don't put the agent on EKS clusters: set `enable_eks_addon_management = true`, or tag each cluster to monitor
+`GuardDutyManaged = true`.
 
 ![Diagram of what the module configures. Your Terraform calls the module in one AWS account and Region. The module
 creates one GuardDuty detector. CloudTrail management events, VPC Flow Logs and DNS query logs are part of every
@@ -74,8 +76,11 @@ module "guard_duty" {
 
 In the provider's Region, which must have no GuardDuty detector yet, an apply creates 6 resources: the detector, its
 four always-on features and Runtime Monitoring. GuardDuty then installs and updates its agent on the account's
-SSM-managed EC2 instances. [Getting Started][getting-started] goes through the first deployment, and
-[examples/basic](examples/basic) is a complete root module.
+SSM-managed EC2 instances. It also creates a VPC endpoint and a security group for the agent, and deletes them only
+after Runtime Monitoring is disabled: until then they keep the VPC's subnets from being destroyed, unless
+hashicorp/aws 6.43.0 or later destroys the VPC ([Using IaC with automated agents][gd-iac]).
+[Getting Started][getting-started] goes through the first deployment, and [examples/basic](examples/basic) is a
+complete root module.
 
 ## Kubernetes on EC2
 
@@ -120,7 +125,8 @@ The documentation is on [GitHub Pages](https://infrahouse.github.io/terraform-aw
 - [Troubleshooting][troubleshooting]: problems, their causes and their fixes
 - [Upgrading][upgrading]: what to change when you upgrade from 0.3.0
 - [Testing][testing]: what the tests do, and how to run them
-- [Changelog][changelog]: every change, release by release
+- [Changelog][changelog]: what each release changed, made by git-cliff from Conventional Commits; entries start with
+  the release after 0.3.0
 
 <!-- BEGIN_TF_DOCS -->
 
