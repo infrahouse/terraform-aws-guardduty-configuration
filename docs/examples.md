@@ -15,9 +15,10 @@ module "guard_duty" {
 }
 ```
 
-Use it for an account and Region with no Kubernetes on EKS to watch, or to start with GuardDuty's own settings: the
-module turns on its features and Runtime Monitoring, and GuardDuty manages its agent on the account's SSM-managed EC2
-instances. EKS audit logs and the finding publishing frequency stay as GuardDuty sets them on a new detector.
+Use it in an account without EKS clusters for GuardDuty's agent, or to start from GuardDuty's own settings. The
+module turns on its four features and Runtime Monitoring, and GuardDuty manages its agent on the account's SSM-managed
+EC2 instances. EKS audit logs and the finding publishing frequency stay as GuardDuty sets them on a new detector:
+enabled, and `SIX_HOURS`.
 
 ## Kubernetes on EC2
 
@@ -36,7 +37,7 @@ module "guard_duty" {
 }
 ```
 
-Use it for EKS clusters whose nodes are EC2 instances, when GuardDuty is to put its agent on every cluster in the
+Use it for EKS clusters whose nodes are EC2 instances, when GuardDuty should put its agent on every cluster in the
 account and Region. Tag the clusters to leave out before the apply, and read [Kubernetes](kubernetes.md) first: it
 says what the add-on does to a cluster and how to tear down.
 
