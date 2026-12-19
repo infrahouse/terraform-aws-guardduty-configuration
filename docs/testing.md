@@ -40,8 +40,8 @@ builds nothing in AWS, and a failure in `tests/test_module.py` builds no cluster
     Then it checks that an invalid `finding_publishing_frequency` fails at plan.
 3. `tests/test_finding_shape.py`, the finding-shape test. It proves that GuardDuty's finding from a pod names the pod,
    its container and its process:
-    1. The `eks` fixture (`tests/conftest.py`, `test_data/eks`) builds an EKS cluster in the private subnets of
-       pytest-infrahouse's `service_network`: Kubernetes 1.37, with a managed node group of two t3.medium nodes.
+    1. pytest-infrahouse's `eks` fixture builds an EKS cluster in the private subnets of the plugin's
+       `service_network`: Kubernetes 1.37, with a managed node group of two t3.medium nodes.
     2. The test checks that the Region has no detector, and applies the module with the `kubernetes` configuration
        (README's "Kubernetes on EC2") on the latest hashicorp/aws the module allows.
     3. It turns on the new Security Hub (`aws_securityhub_account_v2`, in `test_data/security-hub`).
@@ -78,8 +78,9 @@ cluster, so:
 - Don't run the tests while CI's test runs in the same account and Region.
 - Never interrupt a running test: an interrupted teardown leaves a detector, a cluster or a VPC behind, and the next
   run fails on it. To remove what a test left, run `terraform destroy -var-file=terraform.tfvars` with the credentials
-  the test used, in this order: in `test_data/security-hub` and `test_data/guardduty-configuration`, in `test_data/eks`,
-  and in pytest-infrahouse's `data/service-network`, in the Python environment's `site-packages`.
+  the test used, in this order: in `test_data/security-hub` and `test_data/guardduty-configuration` here, then in
+  pytest-infrahouse's `data/eks` and `data/service-network`, in the Python environment's `site-packages`. The plugin
+  keeps the cluster's tfvars and state there, as it keeps the network's.
 
 ## Run it yourself
 
